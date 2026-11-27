@@ -1,0 +1,10 @@
+{
+  "profiles": {
+    "demo": {
+      "commandName": "Project",
+      "applicationUrl": "http://localhost:5057",
+      "launchUrl": "docs",
+      "environmentVariables": { "ASPNETCORE_ENVIRONMENT": "Development" }
+    }
+  }
+}

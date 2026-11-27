@@ -1,0 +1,11 @@
+{
+  "name": "openapigui",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Client OpenAPI embarquable : formulaires guidés par le schéma et cas d'exemple en markdown. Livré en NuGet.",
+  "workspaces": ["packages/*"],
+  "scripts": {
+    "build": "npm run build -w @openapigui/ui",
+    "test": "npm run test -w @openapigui/ui"
+  }
+}

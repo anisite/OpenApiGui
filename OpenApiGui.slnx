@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/demo/">
+    <Project Path="demo/DemoApi/DemoApi.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/OpenApiGui.Utd/OpenApiGui.Utd.csproj" />
+    <Project Path="src/OpenApiGui/OpenApiGui.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/OpenApiGui.Tests/OpenApiGui.Tests.csproj" />
+  </Folder>
+</Solution>

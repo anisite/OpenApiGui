@@ -1,0 +1,184 @@
+{
+  "openapi": "3.2.0",
+  "info": {
+    "title": "Démo — Clients et commandes",
+    "version": "1.0.0",
+    "description": "API d'exemple pour essayer openApiGui. Les écritures demandent l'en-tête X-Api-Key: demo."
+  },
+  "servers": [{ "url": "/" }],
+  "tags": [
+    { "name": "clients", "summary": "Clients", "description": "Gestion des clients." },
+    { "name": "commandes", "summary": "Commandes" }
+  ],
+  "security": [{ "ApiKey": [] }],
+  "paths": {
+    "/customers": {
+      "get": {
+        "tags": ["clients"],
+        "operationId": "listCustomers",
+        "summary": "Lister les clients",
+        "security": [],
+        "parameters": [
+          { "name": "search", "in": "query", "description": "Filtre sur le nom ou le courriel.", "schema": { "type": "string" }, "example": "dupont" },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 20 } },
+          { "name": "type", "in": "query", "schema": { "$ref": "#/components/schemas/CustomerType" } }
+        ],
+        "responses": { "200": { "description": "Liste", "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Customer" } } } } } }
+      },
+      "post": {
+        "tags": ["clients"],
+        "operationId": "createCustomer",
+        "summary": "Créer un client",
+        "description": "Crée une fiche client. Répond 409 si le courriel existe déjà et 422 si la validation échoue.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/CustomerCreate" },
+              "examples": {
+                "particulier": {
+                  "summary": "Particulier",
+                  "dataValue": { "type": "individual", "firstName": "Jean", "lastName": "Dupont", "email": "jean.dupont@exemple.fr", "phone": "+33 6 12 34 56 78", "address": { "street": "12 rue des Lilas", "city": "Lyon", "zip": "69003" } }
+                },
+                "societe": {
+                  "summary": "Société",
+                  "dataValue": { "type": "company", "firstName": "Sophie", "lastName": "Bernard", "email": "contact@bernard-sa.fr", "tags": ["vip", "b2b"], "marketingOptIn": true }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Créé", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Customer" } } } },
+          "401": { "description": "Clé API manquante" },
+          "409": { "description": "Courriel déjà utilisé" },
+          "422": { "description": "Validation", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } }
+        }
+      },
+      "query": {
+        "tags": ["clients"],
+        "operationId": "searchCustomers",
+        "summary": "Rechercher des clients (méthode QUERY)",
+        "description": "Recherche avec critères dans le corps : la méthode QUERY est nouvelle en OpenAPI 3.2.",
+        "security": [],
+        "requestBody": {
+          "content": { "application/json": { "schema": { "type": "object", "properties": { "email": { "type": "string", "format": "email" }, "city": { "type": "string" }, "type": { "$ref": "#/components/schemas/CustomerType" } } } } }
+        },
+        "responses": { "200": { "description": "Résultats", "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Customer" } } } } } }
+      }
+    },
+    "/customers/{id}": {
+      "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
+      "get": {
+        "tags": ["clients"], "operationId": "getCustomer", "summary": "Lire un client", "security": [],
+        "responses": { "200": { "description": "Client", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Customer" } } } }, "404": { "description": "Introuvable" } }
+      },
+      "put": {
+        "tags": ["clients"], "operationId": "replaceCustomer", "summary": "Remplacer un client",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CustomerCreate" } } } },
+        "responses": { "200": { "description": "Mis à jour", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Customer" } } } }, "404": { "description": "Introuvable" } }
+      },
+      "delete": {
+        "tags": ["clients"], "operationId": "deleteCustomer", "summary": "Supprimer un client",
+        "responses": { "204": { "description": "Supprimé" }, "404": { "description": "Introuvable" } }
+      }
+    },
+    "/orders": {
+      "get": {
+        "tags": ["commandes"], "operationId": "listOrders", "summary": "Lister les commandes", "security": [],
+        "parameters": [{ "name": "Accept-Language", "in": "header", "description": "Langue des messages.", "schema": { "type": "string", "enum": ["fr-CA", "en-CA"] } }],
+        "responses": { "200": { "description": "Liste", "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Order" } } } } } }
+      },
+      "post": {
+        "tags": ["commandes"], "operationId": "createOrder", "summary": "Passer une commande",
+        "description": "Le paiement est une variante : carte ou virement.",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/OrderCreate" } } } },
+        "responses": { "201": { "description": "Créée", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Order" } } } }, "422": { "description": "Validation" } }
+      }
+    },
+    "/health": {
+      "get": { "tags": ["clients"], "operationId": "health", "summary": "Santé du service", "security": [], "responses": { "200": { "description": "OK", "content": { "text/plain": { "schema": { "type": "string" } } } } } }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "ApiKey": { "type": "apiKey", "in": "header", "name": "X-Api-Key", "description": "Pour la démo, la valeur est « demo »." }
+    },
+    "schemas": {
+      "CustomerType": { "type": "string", "enum": ["individual", "company"] },
+      "Address": {
+        "type": "object",
+        "properties": {
+          "street": { "type": "string" },
+          "city": { "type": "string" },
+          "zip": { "type": "string", "pattern": "^\\d{5}$", "description": "Code postal à 5 chiffres." }
+        }
+      },
+      "CustomerCreate": {
+        "type": "object",
+        "required": ["type", "firstName", "lastName", "email"],
+        "properties": {
+          "type": { "$ref": "#/components/schemas/CustomerType" },
+          "firstName": { "type": "string", "minLength": 1, "maxLength": 80 },
+          "lastName": { "type": "string", "minLength": 1, "maxLength": 80 },
+          "email": { "type": "string", "format": "email", "description": "Doit être unique (409 sinon)." },
+          "phone": { "type": "string", "pattern": "^\\+?[0-9 ]{8,20}$" },
+          "birthDate": { "type": "string", "format": "date" },
+          "address": { "$ref": "#/components/schemas/Address" },
+          "marketingOptIn": { "type": "boolean", "default": false },
+          "tags": { "type": "array", "items": { "type": "string" } }
+        }
+      },
+      "Customer": {
+        "allOf": [
+          { "$ref": "#/components/schemas/CustomerCreate" },
+          {
+            "type": "object",
+            "properties": {
+              "id": { "type": "string", "format": "uuid", "readOnly": true },
+              "createdAt": { "type": "string", "format": "date-time", "readOnly": true }
+            }
+          }
+        ]
+      },
+      "OrderCreate": {
+        "type": "object",
+        "required": ["customerId", "lines", "payment"],
+        "properties": {
+          "customerId": { "type": "string", "format": "uuid" },
+          "lines": {
+            "type": "array", "minItems": 1,
+            "items": {
+              "type": "object", "required": ["sku", "quantity"],
+              "properties": { "sku": { "type": "string" }, "quantity": { "type": "integer", "minimum": 1 }, "note": { "type": "string" } }
+            }
+          },
+          "payment": { "oneOf": [{ "$ref": "#/components/schemas/CardPayment" }, { "$ref": "#/components/schemas/TransferPayment" }] }
+        }
+      },
+      "CardPayment": {
+        "title": "Carte",
+        "type": "object", "required": ["kind", "last4"],
+        "properties": { "kind": { "type": "string", "const": "card" }, "last4": { "type": "string", "pattern": "^\\d{4}$" } }
+      },
+      "TransferPayment": {
+        "title": "Virement",
+        "type": "object", "required": ["kind", "iban"],
+        "properties": { "kind": { "type": "string", "const": "transfer" }, "iban": { "type": "string", "minLength": 14, "maxLength": 34 } }
+      },
+      "Order": {
+        "allOf": [
+          { "$ref": "#/components/schemas/OrderCreate" },
+          { "type": "object", "properties": { "id": { "type": "string", "format": "uuid", "readOnly": true } } }
+        ]
+      },
+      "Problem": {
+        "type": "object",
+        "properties": {
+          "type": { "type": "string" }, "title": { "type": "string" }, "status": { "type": "integer" },
+          "errors": { "type": "array", "items": { "type": "object", "properties": { "field": { "type": "string" }, "message": { "type": "string" } } } }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,7 @@
+# Specs tiers utilisés seulement pour essayer l'outil en local. Ne pas distribuer.
+samples/local/
+node_modules/
+dist/
+bin/
+obj/
+artifacts/

@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>OpenApiGui</PackageId>
+    <Description>Client OpenAPI embarquable pour ASP.NET Core : formulaires guidés par le schéma et cas d'exemple en markdown. Une ligne : app.MapOpenApiGui().</Description>
+    <PackageTags>openapi;swagger;api;client;aspnetcore</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Using Include="Microsoft.AspNetCore.Builder" />
+    <Using Include="Microsoft.AspNetCore.Http" />
+    <None Include="README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+
+  <!--
+    Le bundle de l'interface (packages/ui/dist) est embarqué dans l'assembly sous le nom logique "ui/<chemin>".
+    Il est construit avec npm s'il est absent, et toujours en Release (SkipUiBuild=true pour l'éviter, ex. si dist vient d'ailleurs).
+  -->
+  <PropertyGroup>
+    <RepoRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..\'))</RepoRoot>
+    <UiDist>$(RepoRoot)packages\ui\dist\</UiDist>
+  </PropertyGroup>
+
+  <Target Name="BuildUi" BeforeTargets="AssignTargetPaths" Condition="'$(SkipUiBuild)' != 'true'">
+    <Exec Condition="'$(Configuration)' == 'Release' Or !Exists('$(UiDist)index.html')" Command="npm run build" WorkingDirectory="$(RepoRoot)" />
+    <Error Condition="!Exists('$(UiDist)index.html')" Text="Bundle de l'interface introuvable : $(UiDist)index.html (npm run build)." />
+    <ItemGroup>
+      <UiFile Include="$(UiDist)**\*" />
+      <EmbeddedResource Include="@(UiFile)">
+        <LogicalName>ui/$([System.String]::new('%(UiFile.RecursiveDir)').Replace('\','/'))%(UiFile.Filename)%(UiFile.Extension)</LogicalName>
+      </EmbeddedResource>
+    </ItemGroup>
+  </Target>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="OpenApiGui.Tests" />
+  </ItemGroup>
+
+</Project>
