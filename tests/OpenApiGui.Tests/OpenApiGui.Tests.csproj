@@ -8,7 +8,6 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="..\..\src\OpenApiGui\OpenApiGui.csproj" />
-    <ProjectReference Include="..\..\src\OpenApiGui.Utd\OpenApiGui.Utd.csproj" />
     <Using Include="Xunit" />
   </ItemGroup>
 

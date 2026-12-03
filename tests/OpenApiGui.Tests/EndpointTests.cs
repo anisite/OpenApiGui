@@ -158,6 +158,59 @@ public sealed partial class EndpointTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Css_imports_from_all_themes_are_hoisted_to_the_top_of_the_sheet()
+    {
+        var c = await StartAsync(o =>
+        {
+            o.UseTheme(new GuiTheme("a", () => "@import url(\"./a.css\") layer(oag-vendor);\n.a{}"));
+            o.UseTheme(new GuiTheme("b", () => "/* commentaire */\n@import url(\"./b.css\");\n.b{}"));
+        });
+        var css = await c.GetStringAsync("/docs/_theme.css");
+        var firstRule = css.IndexOf("/* a */", StringComparison.Ordinal);
+        Assert.True(css.IndexOf("@import url(\"./a.css\")", StringComparison.Ordinal) < firstRule);
+        Assert.True(css.IndexOf("@import url(\"./b.css\")", StringComparison.Ordinal) < firstRule);
+        Assert.Equal(2, Regex.Matches(css, "@import").Count);
+        Assert.Contains(".a{}", css);
+        Assert.Contains(".b{}", css);
+    }
+
+    [Fact]
+    public async Task Theme_header_footer_and_scripts_are_injected_around_the_app_and_escaped()
+    {
+        var c = await StartAsync(o =>
+        {
+            o.Title = "A & <b>";
+            o.UseTheme(new GuiTheme("chrome",
+                Header: p => $"<header id=\"h\">{System.Net.WebUtility.HtmlEncode(p.Title)}</header>",
+                Footer: _ => "<footer id=\"f\"></footer>",
+                Scripts: ["lib/x.js"],
+                Assets: new Dictionary<string, Func<byte[]>> { ["lib/x.js"] = () => "1"u8.ToArray() }));
+        });
+        var html = await c.GetStringAsync("/docs/");
+        var iHeader = html.IndexOf("<header id=\"h\">A &amp; &lt;b&gt;</header>", StringComparison.Ordinal);
+        var iRoot = html.IndexOf("<div id=\"root\"></div>", StringComparison.Ordinal);
+        var iFooter = html.IndexOf("<footer id=\"f\">", StringComparison.Ordinal);
+        Assert.True(iHeader >= 0 && iHeader < iRoot && iRoot < iFooter, "en-tête, application, pied de page dans cet ordre");
+        Assert.Contains("<script src=\"./_theme/lib/x.js\"></script>", html);
+        Assert.Equal("1", await c.GetStringAsync("/docs/_theme/lib/x.js"));
+        Assert.True((await ConfigOf(c)).GetProperty("chrome").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Body_classes_from_themes_are_added_to_the_body_and_encoded()
+    {
+        var c = await StartAsync(o =>
+        {
+            o.UseTheme(new GuiTheme("a", BodyClass: "mode-large"));
+            o.UseTheme(new GuiTheme("b", BodyClass: "x\" onload=\"alert(1)"));
+        });
+        var html = await c.GetStringAsync("/docs/");
+        Assert.Contains("<body class=\"mode-large x&quot; onload=&quot;alert(1)\">", html);
+        Assert.DoesNotContain("<body class=\"mode-large x\"", html);
+        Assert.DoesNotContain("<body>", html);
+    }
+
+    [Fact]
     public async Task Theme_file_is_reread_on_each_request()
     {
         var file = Path.Combine(_dir, "live.css");
@@ -166,34 +219,6 @@ public sealed partial class EndpointTests : IAsyncLifetime
         Assert.Contains(".v1{}", await c.GetStringAsync("/docs/_theme.css"));
         await File.WriteAllTextAsync(file, ".v2{}");
         Assert.Contains(".v2{}", await c.GetStringAsync("/docs/_theme.css"));
-    }
-
-    [Fact]
-    public async Task Utd_package_provides_a_theme_through_the_same_mechanism()
-    {
-        var c = await StartAsync(o => o.UseUtdTheme());
-        var cfg = await ConfigOf(c);
-        Assert.Equal("./_theme.css", cfg.GetProperty("theme").GetString());
-        Assert.Equal("light", cfg.GetProperty("mode").GetString()); // UTD n'a pas de mode sombre
-
-        var css = await c.GetStringAsync("/docs/_theme.css");
-        Assert.Contains("--utd-bleu-piv: #095797", css);          // palette officielle
-        Assert.Contains("--oag-accent: var(--utd-bleu-piv)", css); // reliée aux variables d'OpenApiGui
-        Assert.DoesNotContain("SQUELETTE", css);
-    }
-
-    [Fact]
-    public async Task Theme_assets_are_served_from_the_theme_and_the_css_url_resolves_to_them()
-    {
-        var c = await StartAsync(o => o.UseUtdTheme());
-        var css = await c.GetStringAsync("/docs/_theme.css");
-        var url = Regex.Match(css, @"url\(""\./(_theme/[^""]+)""\)");
-        Assert.True(url.Success, "la feuille référence sa police");
-
-        var r = await c.GetAsync("/docs/" + url.Groups[1].Value); // même résolution qu'un navigateur depuis /docs/_theme.css
-        Assert.Equal(HttpStatusCode.OK, r.StatusCode);
-        Assert.Equal("font/woff2", r.Content.Headers.ContentType!.MediaType);
-        Assert.Equal("wOF2", System.Text.Encoding.ASCII.GetString((await r.Content.ReadAsByteArrayAsync())[..4]));
     }
 
     [Fact]
@@ -217,6 +242,181 @@ public sealed partial class EndpointTests : IAsyncLifetime
     }
 
     /* --------------------------------- cas --------------------------------- */
+
+    /* ------------------------------- langue ------------------------------- */
+
+    private static async Task<(string HtmlLang, JsonElement Config, HttpResponseMessage Page)> PageIn(HttpClient c, Action<HttpRequestMessage>? tweak = null, string query = "")
+    {
+        var page = new HttpRequestMessage(HttpMethod.Get, "/docs/" + query);
+        tweak?.Invoke(page);
+        var response = await c.SendAsync(page);
+        var html = await response.Content.ReadAsStringAsync();
+
+        var cfgReq = new HttpRequestMessage(HttpMethod.Get, "/docs/_config.js" + query);
+        tweak?.Invoke(cfgReq);
+        var js = await (await c.SendAsync(cfgReq)).Content.ReadAsStringAsync();
+        var cfg = JsonDocument.Parse(js["window.__OPENAPI_GUI__=".Length..].TrimEnd(';')).RootElement;
+        return (Regex.Match(html, "<html lang=\"([^\"]*)\"").Groups[1].Value, cfg, response);
+    }
+
+    private static Action<HttpRequestMessage> AcceptLanguage(string value) => r => r.Headers.TryAddWithoutValidation("Accept-Language", value);
+
+    [Fact]
+    public async Task Language_defaults_to_french_and_is_announced_in_the_page_and_the_config()
+    {
+        var (lang, cfg, page) = await PageIn(await StartAsync());
+        Assert.Equal("fr", lang);
+        Assert.Equal("fr", cfg.GetProperty("lang").GetString());
+        Assert.False(cfg.TryGetProperty("langLocked", out _));
+        Assert.Contains("Accept-Language", page.Headers.Vary); // la page dépend de la langue : un cache ne doit pas la mélanger
+        Assert.Contains("Cookie", page.Headers.Vary);
+    }
+
+    [Theory]
+    [InlineData("en-US,en;q=0.9,fr;q=0.8", "en")]
+    [InlineData("fr-CA,fr;q=0.9,en;q=0.8", "fr")]
+    [InlineData("de,fr;q=0.5", "fr")]            // langue non gérée ignorée, la suivante est prise
+    [InlineData("de-DE,es", "fr")]               // aucune langue gérée : défaut
+    [InlineData("fr;q=0.5, en;q=0.9", "en")]     // la qualité l'emporte sur l'ordre
+    [InlineData("en;q=0, fr", "fr")]             // q=0 : langue refusée
+    [InlineData("*", "fr")]
+    [InlineData("EN", "en")]                     // casse
+    public async Task Language_follows_the_browser_accept_language_header(string header, string expected)
+    {
+        var (lang, cfg, _) = await PageIn(await StartAsync(), AcceptLanguage(header));
+        Assert.Equal(expected, lang);
+        Assert.Equal(expected, cfg.GetProperty("lang").GetString());
+    }
+
+    [Fact]
+    public async Task Language_cookie_beats_the_browser_and_the_query_string_beats_the_cookie()
+    {
+        var c = await StartAsync();
+        void CookieEn(HttpRequestMessage r) { r.Headers.Add("Cookie", "oag-lang=en"); AcceptLanguage("fr")(r); }
+        Assert.Equal("en", (await PageIn(c, CookieEn)).HtmlLang);
+        Assert.Equal("fr", (await PageIn(c, CookieEn, "?lang=fr")).HtmlLang);
+        Assert.Equal("en", (await PageIn(c, AcceptLanguage("fr"), "?lang=en")).HtmlLang);
+        Assert.Equal("en", (await PageIn(c, r => { r.Headers.Add("Cookie", "oag-lang=de"); AcceptLanguage("en")(r); })).HtmlLang); // cookie non géré : on retombe sur le navigateur
+    }
+
+    [Fact]
+    public async Task Forced_language_ignores_everything_else_and_locks_the_switcher()
+    {
+        var c = await StartAsync(o => o.Language = "en");
+        var (lang, cfg, _) = await PageIn(c, r => { r.Headers.Add("Cookie", "oag-lang=fr"); AcceptLanguage("fr")(r); }, "?lang=fr");
+        Assert.Equal("en", lang);
+        Assert.Equal("en", cfg.GetProperty("lang").GetString());
+        Assert.True(cfg.GetProperty("langLocked").GetBoolean());
+    }
+
+    [Fact]
+    public async Task The_color_mode_switch_is_offered_by_default_and_the_mode_is_only_a_starting_point()
+    {
+        var (_, cfg, _) = await PageIn(await StartAsync(o => o.Mode = GuiMode.Dark), AcceptLanguage("fr"));
+        Assert.Equal("dark", cfg.GetProperty("mode").GetString());
+        Assert.False(cfg.TryGetProperty("modeLocked", out _));
+    }
+
+    [Fact]
+    public async Task Turning_the_color_mode_switch_off_imposes_the_mode()
+    {
+        var (_, cfg, _) = await PageIn(await StartAsync(o => { o.Mode = GuiMode.Light; o.ColorModeSwitch = false; }), AcceptLanguage("fr"));
+        Assert.Equal("light", cfg.GetProperty("mode").GetString());
+        Assert.True(cfg.GetProperty("modeLocked").GetBoolean());
+    }
+
+    [Fact]
+    public async Task An_unsupported_forced_language_is_ignored()
+    {
+        var (lang, cfg, _) = await PageIn(await StartAsync(o => o.Language = "de"), AcceptLanguage("en"));
+        Assert.Equal("en", lang);
+        Assert.False(cfg.TryGetProperty("langLocked", out _));
+    }
+
+    [Fact]
+    public async Task Themes_receive_the_page_language_to_compose_their_own_texts()
+    {
+        var c = await StartAsync(o => o.UseTheme(new GuiTheme("t", Header: p => $"<header data-lang=\"{p.Lang}\"></header>")));
+        Assert.Contains("data-lang=\"fr\"", await c.GetStringAsync("/docs/"));
+        var en = new HttpRequestMessage(HttpMethod.Get, "/docs/"); AcceptLanguage("en")(en);
+        Assert.Contains("data-lang=\"en\"", await (await c.SendAsync(en)).Content.ReadAsStringAsync());
+    }
+
+    [Theory]
+    [InlineData("fr", "existe déjà", "case.exists")]
+    [InlineData("en", "already exists", "case.exists")]
+    public async Task Server_errors_carry_a_stable_code_and_a_message_in_the_request_language(string lang, string fragment, string code)
+    {
+        var c = await StartAsync(o => o.CasesPath = _dir);
+        await c.PostAsync("/docs/_cases", Json(Save("Dup")));
+        var dup = new HttpRequestMessage(HttpMethod.Post, "/docs/_cases") { Content = Json(Save("Dup")) };
+        AcceptLanguage(lang)(dup);
+        var response = await c.SendAsync(dup);
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(code, body.GetProperty("code").GetString());
+        var message = body.GetProperty("error").GetString()!;
+        Assert.Contains(fragment, message);
+        Assert.Contains("Dup", message);
+        Assert.Contains("POST /customers", message);
+    }
+
+    [Fact]
+    public async Task Other_server_errors_are_translated_too()
+    {
+        var c = await StartAsync(o => o.CasesPath = _dir, env: "Production");
+        var req = new HttpRequestMessage(HttpMethod.Post, "/docs/_cases") { Content = Json(Save("X")) };
+        AcceptLanguage("en")(req);
+        var r = await c.SendAsync(req);
+        Assert.Equal(HttpStatusCode.Forbidden, r.StatusCode);
+        var body = await r.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("write.disabled", body.GetProperty("code").GetString());
+        Assert.Equal("Writing cases is disabled.", body.GetProperty("error").GetString());
+        Assert.Equal("Écriture des cas désactivée.", (await (await c.PostAsync("/docs/_cases", Json(Save("X")))).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString());
+    }
+
+    [Fact]
+    public void Server_message_catalogue_is_complete_in_both_languages_with_matching_placeholders()
+    {
+        var all = ServerMessages.All.ToList();
+        Assert.NotEmpty(all);
+        foreach (var (code, fr, en) in all)
+        {
+            Assert.False(string.IsNullOrWhiteSpace(fr), $"{code} (fr)");
+            Assert.False(string.IsNullOrWhiteSpace(en), $"{code} (en)");
+            Assert.Equal(
+                Regex.Matches(fr, @"\{\d+\}").Select(m => m.Value).OrderBy(x => x),
+                Regex.Matches(en, @"\{\d+\}").Select(m => m.Value).OrderBy(x => x));
+        }
+        Assert.Equal("Inconnu.xyz", ServerMessages.Get("Inconnu.xyz", "en")); // un code inconnu est rendu tel quel
+    }
+
+    [Fact]
+    public void Case_store_exceptions_keep_a_french_default_message_and_expose_their_code()
+    {
+        var e = Assert.Throws<OpenApiGui.Cases.CaseException>(() => OpenApiGui.Cases.CaseStore.AddCase("", "FOO", "/x", "## A\n"));
+        Assert.Equal("method.unknown", e.Code);
+        Assert.Equal("Méthode HTTP inconnue.", e.Message);
+    }
+
+    [Theory]
+    [InlineData("fr-CA", "fr")]
+    [InlineData("en_US", "en")]
+    [InlineData(" EN ", "en")]
+    [InlineData("de", null)]
+    [InlineData("", null)]
+    [InlineData(null, null)]
+    public void Language_normalization(string? input, string? expected) => Assert.Equal(expected, Languages.Normalize(input));
+
+    [Fact]
+    public void Accept_language_is_ordered_by_quality_then_position()
+    {
+        Assert.Equal(["fr-CA", "fr", "en"], Languages.AcceptLanguage("fr-CA,fr;q=0.9,en;q=0.8"));
+        Assert.Equal(["en", "fr"], Languages.AcceptLanguage("fr;q=0.5, en;q=0.9"));
+        Assert.Equal(["fr"], Languages.AcceptLanguage("en;q=0, fr, *;q=0.1"));
+        Assert.Empty(Languages.AcceptLanguage(""));
+        Assert.Equal(["en"], Languages.AcceptLanguage("en;q=garbage")); // qualité illisible : traitée comme 1
+    }
 
     [Fact]
     public async Task Cases_route_is_absent_without_cases_path()

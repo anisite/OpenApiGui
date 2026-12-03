@@ -4,9 +4,15 @@ using System.Text.RegularExpressions;
 namespace OpenApiGui.Cases;
 
 /// <summary>Erreur de validation ou de conflit lors de l'écriture d'un cas ; <see cref="Status"/> est le code HTTP à répondre.</summary>
-public sealed class CaseException(string message, int status = 400) : Exception(message)
+public sealed class CaseException(string code, int status = 400, params object[] args) : Exception(ServerMessages.Get(code, "fr", args))
 {
     public int Status { get; } = status;
+
+    /// <summary>Code stable du message (voir ServerMessages) : le serveur le traduit dans la langue de la requête.</summary>
+    public string Code { get; } = code;
+
+    /// <summary>Valeurs insérées dans le message (nom du cas, méthode, chemin…).</summary>
+    public object[] Args { get; } = args;
 }
 
 /// <summary>Un fichier de cas markdown (chemin relatif au dossier de cas, contenu texte).</summary>
@@ -66,16 +72,16 @@ public static partial class CaseStore
     public static string AddCase(string content, string method, string apiPath, string block)
     {
         method = method.ToUpperInvariant();
-        if (!Methods.Contains(method)) throw new CaseException("Méthode HTTP inconnue.");
+        if (!Methods.Contains(method)) throw new CaseException("method.unknown");
         if (string.IsNullOrEmpty(apiPath) || !apiPath.StartsWith('/') || apiPath.Any(char.IsWhiteSpace))
-            throw new CaseException("Chemin invalide.");
+            throw new CaseException("path.invalid");
         if (!CaseHeadingStartRegex().IsMatch(block ?? ""))
-            throw new CaseException("Le bloc doit commencer par « ## Nom du cas ».");
+            throw new CaseException("block.start");
 
         var blockLines = block!.Replace("\r\n", "\n").TrimEnd('\n').Split('\n');
         foreach (var l in Scan(blockLines))
             if (!l.InFence && Level1Regex().IsMatch(l.Text))
-                throw new CaseException("Le bloc ne peut pas contenir d'en-tête de niveau 1.");
+                throw new CaseException("block.h1");
         var caseName = CaseHeadingPrefixRegex().Replace(blockLines[0], "").Trim();
 
         var crlf = content.Contains("\r\n");
@@ -107,7 +113,7 @@ public static partial class CaseStore
             foreach (var l in Scan(section))
                 if (!l.InFence && CaseHeadingPrefixRegex().IsMatch(l.Text)
                     && CaseHeadingPrefixRegex().Replace(l.Text, "").Trim() == caseName)
-                    throw new CaseException($"Un cas « {caseName} » existe déjà pour {method} {apiPath}.", 409);
+                    throw new CaseException("case.exists", 409, caseName, method, apiPath);
 
             // Insère à la fin de la section, avant ses lignes vides finales.
             var insertAt = end;
@@ -149,11 +155,11 @@ public static partial class CaseStore
     /// <summary>Écrit un cas dans « {root}/{file}.md ». Les écritures sont sérialisées pour ne rien perdre.</summary>
     public static async Task<string> SaveAsync(string root, string file, string method, string apiPath, string markdown, CancellationToken ct = default)
     {
-        if (!FileNameRegex().IsMatch(file ?? "")) throw new CaseException("Nom de fichier invalide.");
+        if (!FileNameRegex().IsMatch(file ?? "")) throw new CaseException("file.invalid");
         var rootFull = Path.GetFullPath(root);
         var target = Path.GetFullPath(Path.Combine(rootFull, file + ".md"));
         if (!string.Equals(Path.GetDirectoryName(target), rootFull.TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase))
-            throw new CaseException("Chemin hors du dossier de cas.");
+            throw new CaseException("file.outside");
 
         await WriteLock.WaitAsync(ct);
         try

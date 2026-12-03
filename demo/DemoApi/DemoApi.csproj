@@ -2,7 +2,6 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\OpenApiGui\OpenApiGui.csproj" />
-    <ProjectReference Include="..\..\src\OpenApiGui.Utd\OpenApiGui.Utd.csproj" />
   </ItemGroup>
 
 </Project>

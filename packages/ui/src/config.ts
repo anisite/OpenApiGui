@@ -1,3 +1,5 @@
+import type { SpecInfo } from './types';
+
 /** Configuration injectée par l'adaptateur (window.__OPENAPI_GUI__) et/ou par l'URL (?spec=, ?theme=). */
 export interface GuiConfig {
   /** URL du spec OpenAPI (JSON ou YAML). Relative à la page. */
@@ -19,11 +21,28 @@ export interface GuiConfig {
   mode?: 'light' | 'dark' | 'auto';
   /** URL de base proposée pour les requêtes (sinon : servers du spec). */
   baseUrl?: string;
+  /** Un thème fournit son propre en-tête de page : l'interface masque alors son titre. */
+  chrome?: boolean;
+  /** Langue décidée par le serveur (« fr » ou « en ») : réglage, cookie de langue ou Accept-Language. */
+  lang?: string;
+  /** La langue est imposée par le serveur (OpenApiGuiOptions.Language) : l'interface ignore l'adresse et le choix mémorisé, et n'affiche pas le sélecteur. */
+  langLocked?: boolean;
+  /** Le mode de couleur est imposé par le serveur (OpenApiGuiOptions.ColorModeSwitch = false) : l'interface ignore l'adresse et le choix mémorisé, et n'affiche pas le bouton. */
+  modeLocked?: boolean;
 }
 
 declare global {
   interface Window {
     __OPENAPI_GUI__?: Partial<GuiConfig>;
+    /**
+     * Informations du spec chargé, pour les thèmes et les scripts de la page. Disponible dès que le spec est lu ;
+     * l'événement `openapigui:spec` (sur window, detail = ces informations) signale chaque chargement.
+     */
+    openApiGuiSpec?: SpecInfo;
+    /** Langue courante de l'interface (« fr » ou « en »). L'événement `openapigui:lang` (detail = la langue) signale chaque changement. */
+    openApiGuiLang?: string;
+    /** Mode de couleur courant (« light », « dark » ou « auto »). L'événement `openapigui:mode` (detail = le mode) signale chaque changement. */
+    openApiGuiMode?: string;
   }
 }
 
@@ -46,14 +65,14 @@ export function getConfig(): GuiConfig {
     ...injected,
     specUrl: q.get('spec') ?? injected.specUrl,
     theme: queryTheme ?? injected.theme,
-    mode: (q.get('mode') as GuiConfig['mode']) ?? injected.mode ?? 'auto'
+    mode: injected.mode ?? 'auto' // l'adresse (?mode=) et le choix mémorisé sont départagés par initMode
   };
 }
 
 /** Applique le thème : mode de couleur, variables, puis feuille de style (après le CSS de base). */
 export function applyTheme(cfg: GuiConfig): void {
   const root = document.documentElement;
-  root.setAttribute('data-oag-mode', cfg.mode ?? 'auto');
+  if (cfg.chrome) root.setAttribute('data-oag-chrome', '');
 
   for (const [key, value] of Object.entries(cfg.tokens ?? {})) {
     root.style.setProperty(key.startsWith('--') ? key : `--oag-${key}`, value);

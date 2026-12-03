@@ -9,12 +9,14 @@ var app = builder.Build();
 
 var customers = new ConcurrentDictionary<Guid, JsonObject>();
 var orders = new ConcurrentDictionary<Guid, JsonObject>();
+var shipments = new ConcurrentDictionary<Guid, JsonObject>();
 
 // Les écritures demandent la clé de démonstration.
 app.Use(async (ctx, next) =>
 {
     var write = ctx.Request.Method is "POST" or "PUT" or "DELETE" or "PATCH";
-    var api = ctx.Request.Path.StartsWithSegments("/customers") || ctx.Request.Path.StartsWithSegments("/orders");
+    var api = ctx.Request.Path.StartsWithSegments("/customers") || ctx.Request.Path.StartsWithSegments("/orders")
+        || ctx.Request.Path.StartsWithSegments("/shipments");
     if (write && api && ctx.Request.Headers["X-Api-Key"] != "demo")
     {
         ctx.Response.StatusCode = 401;
@@ -100,18 +102,31 @@ app.MapPost("/orders", (JsonObject body) =>
     return Results.Created($"/orders/{id}", o);
 });
 
+app.MapGet("/shipments", () => shipments.Values);
+app.MapPost("/shipments", (JsonObject body) =>
+{
+    var errs = new List<(string, string)>();
+    if (body["reference"] is null) errs.Add(("reference", "Champ requis"));
+    if (body["sender"]?["contact"]?["address"]?["city"] is null) errs.Add(("sender.contact.address.city", "Ville de l'expéditeur requise"));
+    if (body["recipient"]?["contact"]?["address"]?["city"] is null) errs.Add(("recipient.contact.address.city", "Ville du destinataire requise"));
+    if (body["parcels"] is not JsonArray { Count: > 0 }) errs.Add(("parcels", "Au moins un colis"));
+    if (errs.Count > 0) return Problem422(errs);
+    var id = Guid.NewGuid();
+    var s = (JsonObject)body.DeepClone();
+    s["id"] = id;
+    s["status"] = "planned";
+    s["trackingCode"] = "TRK-" + id.ToString("N")[..10].ToUpperInvariant();
+    shipments[id] = s;
+    return Results.Created($"/shipments/{id}", s); // renvoie les 5 niveaux tels que reçus
+});
+
+var casesPath = Path.GetFullPath(Path.Combine(app.Environment.ContentRootPath, "..", "api-cases"));
+
 // L'interface : une ligne. Le dossier de cas est modifiable (environnement Development).
 app.MapOpenApiGui("/docs", o =>
 {
     o.Title = "Démo openApiGui";
-    o.CasesPath = Path.GetFullPath(Path.Combine(app.Environment.ContentRootPath, "..", "api-cases"));
-});
-
-// Même interface avec la couche thème du paquet OpenApiGui.Utd.
-app.MapOpenApiGui("/docs-utd", o =>
-{
-    o.Title = "Démo (thème UTD)";
-    o.UseUtdTheme();
+    o.CasesPath = casesPath;
 });
 
 app.Run();

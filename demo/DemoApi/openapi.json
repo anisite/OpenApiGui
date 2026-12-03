@@ -8,7 +8,8 @@
   "servers": [{ "url": "/" }],
   "tags": [
     { "name": "clients", "summary": "Clients", "description": "Gestion des clients." },
-    { "name": "commandes", "summary": "Commandes" }
+    { "name": "commandes", "summary": "Commandes" },
+    { "name": "expéditions", "summary": "Expéditions", "description": "Un objet profondément imbriqué : 5 niveaux (expédition → expéditeur → contact → adresse → position)." }
   ],
   "security": [{ "ApiKey": [] }],
   "paths": {
@@ -96,6 +97,79 @@
         "responses": { "201": { "description": "Créée", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Order" } } } }, "422": { "description": "Validation" } }
       }
     },
+    "/shipments": {
+      "get": {
+        "tags": ["expéditions"],
+        "operationId": "listShipments",
+        "summary": "Lister les expéditions",
+        "responses": { "200": { "description": "Les expéditions planifiées", "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Shipment" } } } } } }
+      },
+      "post": {
+        "tags": ["expéditions"],
+        "operationId": "createShipment",
+        "summary": "Planifier une expédition",
+        "description": "Objet à **5 niveaux** : expédition › expéditeur › contact › adresse › position. Les mêmes schémas servent au destinataire, aux étapes du trajet et aux colis (douane › déclaration › valeur).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ShipmentCreate" },
+              "examples": {
+                "complete": {
+                  "summary": "Internationale, complète",
+                  "description": "Tous les niveaux remplis : 2 parties, 2 colis, 2 étapes.",
+                  "dataValue": {
+                    "reference": "EXP-2026-0042",
+                    "priority": "express",
+                    "fragile": true,
+                    "sender": {
+                      "name": "Atelier Lilas inc.",
+                      "contact": {
+                        "email": "expedition@atelier-lilas.example",
+                        "phone": "+1 514 555 0142",
+                        "address": { "street": "1200 rue Saint-Denis", "city": "Montréal", "country": "CA", "postalCode": "H2X 3K2", "geo": { "lat": 45.5155, "lng": -73.5639, "accuracyMeters": 15 } }
+                      }
+                    },
+                    "recipient": {
+                      "name": "Boutique Part-Dieu",
+                      "contact": {
+                        "email": "reception@part-dieu.example",
+                        "phone": "+33 4 72 00 11 22",
+                        "address": { "street": "17 rue Dr Bouchut", "city": "Lyon", "country": "FR", "postalCode": "69003", "geo": { "lat": 45.7607, "lng": 4.8575, "accuracyMeters": 8 } }
+                      }
+                    },
+                    "route": {
+                      "stops": [
+                        { "order": 1, "kind": "pickup", "address": { "street": "1200 rue Saint-Denis", "city": "Montréal", "country": "CA", "geo": { "lat": 45.5155, "lng": -73.5639 } }, "window": { "from": "2026-12-01T09:00:00Z", "to": "2026-12-01T12:00:00Z" } },
+                        { "order": 2, "kind": "delivery", "address": { "street": "17 rue Dr Bouchut", "city": "Lyon", "country": "FR", "geo": { "lat": 45.7607, "lng": 4.8575 } }, "window": { "from": "2026-12-04T08:00:00Z", "to": "2026-12-04T18:00:00Z" } }
+                      ]
+                    },
+                    "parcels": [
+                      { "weightKg": 4.2, "dimensions": { "length": 40, "width": 30, "height": 20, "unit": "cm" }, "customs": { "contents": "Céramiques", "declaration": { "hsCode": "6912.00", "description": "Vaisselle en céramique", "value": { "amount": 380, "currency": "CAD" } } } },
+                      { "weightKg": 1.1, "dimensions": { "length": 25, "width": 25, "height": 10, "unit": "cm" }, "customs": { "contents": "Cartes imprimées", "declaration": { "hsCode": "4911.99", "description": "Cartes illustrées", "value": { "amount": 45.5, "currency": "CAD" } } } }
+                    ]
+                  }
+                },
+                "locale": {
+                  "summary": "Locale, minimale",
+                  "dataValue": {
+                    "reference": "EXP-2026-0043",
+                    "sender": { "name": "Atelier Lilas inc.", "contact": { "email": "expedition@atelier-lilas.example", "address": { "street": "1200 rue Saint-Denis", "city": "Montréal", "country": "CA" } } },
+                    "recipient": { "name": "Café du coin", "contact": { "email": "cafe@exemple.example", "address": { "street": "88 rue Masson", "city": "Montréal", "country": "CA" } } },
+                    "parcels": [{ "weightKg": 2 }]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Planifiée", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Shipment" } } } },
+          "401": { "description": "Clé API manquante" },
+          "422": { "description": "Validation", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } }
+        }
+      }
+    },
     "/health": {
       "get": { "tags": ["clients"], "operationId": "health", "summary": "Santé du service", "security": [], "responses": { "200": { "description": "OK", "content": { "text/plain": { "schema": { "type": "string" } } } } } }
     }
@@ -170,6 +244,131 @@
         "allOf": [
           { "$ref": "#/components/schemas/OrderCreate" },
           { "type": "object", "properties": { "id": { "type": "string", "format": "uuid", "readOnly": true } } }
+        ]
+      },
+      "GeoPoint": {
+        "type": "object",
+        "description": "Niveau 5 : position GPS.",
+        "required": ["lat", "lng"],
+        "properties": {
+          "lat": { "type": "number", "minimum": -90, "maximum": 90 },
+          "lng": { "type": "number", "minimum": -180, "maximum": 180 },
+          "accuracyMeters": { "type": "number", "minimum": 0, "description": "Précision de la position, en mètres." }
+        }
+      },
+      "PostalAddress": {
+        "type": "object",
+        "description": "Niveau 4 : adresse postale, avec sa position.",
+        "required": ["street", "city", "country"],
+        "properties": {
+          "street": { "type": "string", "minLength": 3 },
+          "city": { "type": "string" },
+          "country": { "type": "string", "minLength": 2, "maxLength": 2, "description": "Code ISO 3166-1 alpha-2 (CA, FR…)." },
+          "postalCode": { "type": "string" },
+          "geo": { "$ref": "#/components/schemas/GeoPoint" }
+        }
+      },
+      "ContactInfo": {
+        "type": "object",
+        "description": "Niveau 3 : coordonnées d'une partie.",
+        "required": ["email", "address"],
+        "properties": {
+          "email": { "type": "string", "format": "email" },
+          "phone": { "type": "string", "description": "Format international, avec l'indicatif." },
+          "address": { "$ref": "#/components/schemas/PostalAddress" }
+        }
+      },
+      "Party": {
+        "type": "object",
+        "description": "Niveau 2 : expéditeur ou destinataire.",
+        "required": ["name", "contact"],
+        "properties": {
+          "name": { "type": "string", "minLength": 2 },
+          "contact": { "$ref": "#/components/schemas/ContactInfo" }
+        }
+      },
+      "Money": {
+        "type": "object",
+        "required": ["amount", "currency"],
+        "properties": {
+          "amount": { "type": "number", "minimum": 0 },
+          "currency": { "type": "string", "enum": ["CAD", "EUR", "USD"] }
+        }
+      },
+      "CustomsDeclaration": {
+        "type": "object",
+        "required": ["hsCode", "value"],
+        "properties": {
+          "hsCode": { "type": "string", "pattern": "^\\d{4}\\.\\d{2}$", "description": "Code du Système harmonisé, p. ex. 6912.00." },
+          "description": { "type": "string" },
+          "value": { "$ref": "#/components/schemas/Money" }
+        }
+      },
+      "Parcel": {
+        "type": "object",
+        "required": ["weightKg"],
+        "properties": {
+          "weightKg": { "type": "number", "exclusiveMinimum": 0, "maximum": 70 },
+          "dimensions": {
+            "type": "object",
+            "required": ["length", "width", "height"],
+            "properties": {
+              "length": { "type": "number", "minimum": 1 },
+              "width": { "type": "number", "minimum": 1 },
+              "height": { "type": "number", "minimum": 1 },
+              "unit": { "type": "string", "enum": ["cm", "in"], "default": "cm" }
+            }
+          },
+          "customs": {
+            "type": "object",
+            "description": "Requise hors du pays d'origine.",
+            "properties": {
+              "contents": { "type": "string" },
+              "declaration": { "$ref": "#/components/schemas/CustomsDeclaration" }
+            }
+          }
+        }
+      },
+      "RouteStop": {
+        "type": "object",
+        "required": ["order", "kind", "address"],
+        "properties": {
+          "order": { "type": "integer", "minimum": 1 },
+          "kind": { "type": "string", "enum": ["pickup", "transit", "delivery"] },
+          "address": { "$ref": "#/components/schemas/PostalAddress" },
+          "window": {
+            "type": "object",
+            "description": "Plage horaire de passage.",
+            "properties": {
+              "from": { "type": "string", "format": "date-time" },
+              "to": { "type": "string", "format": "date-time" }
+            }
+          }
+        }
+      },
+      "ShipmentCreate": {
+        "type": "object",
+        "description": "Niveau 1 : l'expédition.",
+        "required": ["reference", "sender", "recipient", "parcels"],
+        "properties": {
+          "reference": { "type": "string", "pattern": "^EXP-\\d{4}-\\d{4}$", "description": "Format EXP-AAAA-NNNN." },
+          "priority": { "type": "string", "enum": ["standard", "express"], "default": "standard" },
+          "fragile": { "type": "boolean" },
+          "sender": { "$ref": "#/components/schemas/Party" },
+          "recipient": { "$ref": "#/components/schemas/Party" },
+          "route": {
+            "type": "object",
+            "properties": {
+              "stops": { "type": "array", "items": { "$ref": "#/components/schemas/RouteStop" } }
+            }
+          },
+          "parcels": { "type": "array", "minItems": 1, "items": { "$ref": "#/components/schemas/Parcel" } }
+        }
+      },
+      "Shipment": {
+        "allOf": [
+          { "$ref": "#/components/schemas/ShipmentCreate" },
+          { "type": "object", "properties": { "id": { "type": "string", "format": "uuid", "readOnly": true }, "status": { "type": "string", "readOnly": true }, "trackingCode": { "type": "string", "readOnly": true } } }
         ]
       },
       "Problem": {

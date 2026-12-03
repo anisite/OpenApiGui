@@ -23,14 +23,30 @@ public sealed class OpenApiGuiOptions
     /// <summary>Contrôle d'accès libre pour l'écriture d'un cas (en plus de <see cref="AllowWrite"/> et <see cref="WritePolicy"/>).</summary>
     public Func<HttpContext, ValueTask<bool>>? AuthorizeWrite { get; set; }
 
+    /// <summary>
+    /// Langue de l'interface : « fr » ou « en ». Absent : elle est choisie pour chaque requête, dans cet ordre, d'après l'adresse
+    /// (<c>?lang=</c>), le cookie du choix de l'utilisateur, l'en-tête Accept-Language du navigateur, puis le français.
+    /// Une valeur ici <b>impose</b> la langue : le sélecteur de langue disparaît et les messages d'erreur du serveur la suivent.
+    /// </summary>
+    public string? Language { get; set; }
+
     /// <summary>Titre affiché dans l'en-tête.</summary>
     public string? Title { get; set; }
 
     /// <summary>URL de base proposée pour les requêtes (sinon : <c>servers</c> du spec).</summary>
     public string? BaseUrl { get; set; }
 
-    /// <summary>Mode de couleur du thème intégré.</summary>
+    /// <summary>
+    /// Mode de couleur de départ (« Light », « Dark » ou « Auto » : le système). L'utilisateur peut en changer avec le bouton de la barre d'outils,
+    /// et son choix est mémorisé dans son navigateur ; ce réglage ne sert que tant qu'il n'a rien choisi.
+    /// </summary>
     public GuiMode? Mode { get; set; }
+
+    /// <summary>
+    /// Affiche le bouton de mode de couleur (clair, sombre, automatique). Mettre <c>false</c> <b>impose</b> <see cref="Mode"/> :
+    /// le bouton disparaît et <c>?mode=</c> comme le choix mémorisé sont ignorés. Par défaut : <c>true</c>.
+    /// </summary>
+    public bool ColorModeSwitch { get; set; } = true;
 
     /// <summary>Fichier CSS de thème de l'application, ajouté après ceux des thèmes activés (relu à chaque requête).</summary>
     public string? ThemeFile { get; set; }
@@ -45,7 +61,7 @@ public sealed class OpenApiGuiOptions
 
     internal List<GuiTheme> Themes { get; } = [];
 
-    /// <summary>Active un thème (par exemple celui d'OpenApiGui.Utd). Plusieurs thèmes s'appliquent dans l'ordre d'appel.</summary>
+    /// <summary>Active un thème (fourni par un autre paquet). Plusieurs thèmes s'appliquent dans l'ordre d'appel.</summary>
     public OpenApiGuiOptions UseTheme(GuiTheme theme)
     {
         ArgumentNullException.ThrowIfNull(theme);

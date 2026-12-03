@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { t } from '../i18n';
+
 /** Cadre d'un champ : nom, type, requis/optionnel, puis erreur ou aide. */
 defineProps<{
   name: string;
@@ -22,8 +24,8 @@ defineProps<{
       <span class="oag-field-type">{{ typeText }}</span>
       <span class="oag-grow" />
       <slot name="actions" />
-      <span v-if="required" class="oag-badge oag-badge-required">requis</span>
-      <span v-else class="oag-optional">optionnel</span>
+      <span v-if="required" class="oag-badge oag-badge-required">{{ t('field.required') }}</span>
+      <span v-else class="oag-optional">{{ t('field.optional') }}</span>
     </div>
     <slot />
     <div v-if="error" class="oag-error" role="alert">{{ error }}</div>

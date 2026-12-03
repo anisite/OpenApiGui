@@ -1,3 +1,5 @@
+import type { MessageKey } from './i18n';
+
 export type Json = null | boolean | number | string | Json[] | { [k: string]: Json };
 export type Rec = Record<string, string>;
 
@@ -102,11 +104,28 @@ export interface TagInfo {
   parent?: string;
 }
 
+/** Ce que le spec dit de lui-même (objet `info`). Les adresses sont filtrées : http(s) et mailto seulement. */
+export interface SpecInfo {
+  title: string;
+  version: string;
+  openapi: string;
+  description?: string;
+  contact?: { name?: string; url?: string; email?: string };
+  license?: { name?: string; url?: string; identifier?: string };
+  termsOfService?: string;
+  externalDocs?: { url?: string; description?: string };
+  servers: string[];
+}
+
 export interface ApiSpec {
   title: string;
   version: string;
   openapi: string;
   description?: string;
+  contact?: SpecInfo['contact'];
+  license?: SpecInfo['license'];
+  termsOfService?: string;
+  externalDocs?: SpecInfo['externalDocs'];
   servers: string[];
   tags: TagInfo[];
   operations: Operation[];
@@ -124,8 +143,11 @@ export interface CaseDef {
   query?: Rec;
   path?: Rec;
   headers?: Rec;
-  /** Erreur de lecture (bloc JSON invalide, etc.) : le cas reste visible. */
+  /** Erreur de lecture (bloc JSON invalide, etc.) : le cas reste visible. Texte dans la langue du moment de la lecture. */
   error?: string;
+  /** Clé et paramètres du message d'erreur : l'affichage le retraduit si la langue change après la lecture. */
+  errorKey?: MessageKey;
+  errorParams?: Record<string, string | number>;
 }
 
 export interface Issue {

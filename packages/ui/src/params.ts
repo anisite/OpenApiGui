@@ -1,9 +1,21 @@
+import { t } from './i18n';
 import { resolve, schemaType } from './spec';
 import type { Draft } from './http';
 import type { Json, Operation, Parameter, Schema } from './types';
 import { validate } from './validate';
 
 export type Bucket = 'path' | 'query' | 'header';
+
+/** En-têtes qu'un navigateur refuse de fixer (il les gère lui-même) : les saisir n'aurait aucun effet. */
+const FORBIDDEN = new Set([
+  'accept-charset', 'accept-encoding', 'access-control-request-headers', 'access-control-request-method', 'connection',
+  'content-length', 'cookie', 'cookie2', 'date', 'dnt', 'expect', 'host', 'keep-alive', 'origin', 'referer', 'te',
+  'trailer', 'transfer-encoding', 'upgrade', 'via'
+]);
+export const isForbiddenHeader = (name: string): boolean => {
+  const n = name.trim().toLowerCase();
+  return FORBIDDEN.has(n) || n.startsWith('proxy-') || n.startsWith('sec-');
+};
 
 /** Dans quelle partie du brouillon vit ce paramètre (les cookies ne sont pas gérés). */
 export const bucketOf = (p: Parameter): Bucket | undefined =>
@@ -29,7 +41,7 @@ export function paramIssues(op: Operation, draft: Draft): Map<string, string> {
     const v = draft[b][p.name];
     const key = `${p.in}:${p.name}`;
     if (!v) {
-      if (p.required) out.set(key, 'Paramètre requis');
+      if (p.required) out.set(key, t('param.required'));
       continue;
     }
     const value = coerce(p.schema, v);

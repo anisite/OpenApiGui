@@ -1,29 +1,32 @@
+import { t } from './i18n';
+import type { MessageKey } from './i18n';
 import { resolve, schemaType } from './spec';
 import type { Json, Schema } from './types';
 
 export type GenMode = 'min' | 'full';
 
-const BY_NAME: [RegExp, string][] = [
-  [/e-?mail|courriel/i, 'jean.dupont@exemple.fr'],
-  [/phone|tel/i, '+33 6 12 34 56 78'],
-  [/first.?name|prenom/i, 'Jean'],
-  [/last.?name|family.?name|^nom$/i, 'Dupont'],
-  [/url|uri|link/i, 'https://exemple.fr'],
-  [/^name$|nom/i, 'Exemple']
+/** Valeurs d'exemple choisies d'après le nom du champ (français ou anglais) ; le texte vient du catalogue de la langue courante. */
+const BY_NAME: [RegExp, MessageKey][] = [
+  [/e-?mail|courriel/i, 'sample.email'],
+  [/phone|tel/i, 'sample.phone'],
+  [/first.?name|prenom/i, 'sample.firstName'],
+  [/last.?name|family.?name|^nom$/i, 'sample.lastName'],
+  [/url|uri|link/i, 'sample.url'],
+  [/^name$|nom/i, 'sample.name']
 ];
 
 function genString(s: Schema, name: string): string {
   let out: string;
   switch (s.format) {
-    case 'email': out = 'jean.dupont@exemple.fr'; break;
+    case 'email': out = t('sample.email'); break;
     case 'date': out = '2026-01-15'; break;
     case 'date-time': out = '2026-01-15T10:00:00Z'; break;
     case 'uuid': out = '3fa85f64-5717-4562-b3fc-2c963f66afa6'; break;
-    case 'uri': case 'url': out = 'https://exemple.fr'; break;
+    case 'uri': case 'url': out = t('sample.url'); break;
     case 'ipv4': out = '192.168.0.1'; break;
     case 'byte': out = 'ZXhlbXBsZQ=='; break;
-    case 'password': out = 'MotDePasse!2026'; break;
-    default: out = BY_NAME.find(([re]) => re.test(name))?.[1] ?? 'exemple';
+    case 'password': out = t('sample.password'); break;
+    default: { const key = BY_NAME.find(([re]) => re.test(name))?.[1]; out = t(key ?? 'sample.string'); }
   }
   if (s.minLength !== undefined && out.length < s.minLength) out = out.padEnd(s.minLength, 'x');
   if (s.maxLength !== undefined && out.length > s.maxLength) out = out.slice(0, s.maxLength);

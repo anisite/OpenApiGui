@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { caseToMarkdown, generatedCases, parseCasesMarkdown, specCases } from './cases';
 import { generate } from './generate';
 import { buildRequest, draftFromCase, toCurl } from './http';
-import { parseSpec, resolve } from './spec';
+import { parseSpec, resolve, safeUrl, specInfo } from './spec';
 import type { ApiSpec, Operation } from './types';
 import { issueMap, validate } from './validate';
 
@@ -311,5 +311,82 @@ describe('buildRequest / toCurl', () => {
     const curl = toCurl(buildRequest(op, draft(), 'https://api.test', s, {}));
     expect(curl).toContain(`'{"name":"l'\\''été"}'`);
     expect(curl.startsWith('curl -X PUT ')).toBe(true);
+  });
+});
+
+/* --------------------------- informations du spec --------------------------- */
+
+describe('informations du spec exposées aux thèmes', () => {
+  const withInfo = (info: unknown, extra: object = {}) =>
+    parseSpec(J({ openapi: '3.1.0', info: { title: 't', version: '1', ...(info as object) }, paths: {}, ...extra }));
+
+  it('lit contact, licence, conditions et documentation externe', () => {
+    const s = withInfo(
+      {
+        contact: { name: 'Équipe API', url: 'https://github.com/exemple/mon-api', email: 'api@exemple.fr' },
+        license: { name: 'MIT', url: 'https://opensource.org/license/mit' },
+        termsOfService: 'https://exemple.fr/conditions'
+      },
+      { externalDocs: { url: 'https://exemple.fr/docs', description: 'Guide' } }
+    );
+    const info = specInfo(s);
+    expect(info.contact).toEqual({ name: 'Équipe API', url: 'https://github.com/exemple/mon-api', email: 'api@exemple.fr' });
+    expect(info.license).toEqual({ name: 'MIT', url: 'https://opensource.org/license/mit' });
+    expect(info.termsOfService).toBe('https://exemple.fr/conditions');
+    expect(info.externalDocs).toEqual({ url: 'https://exemple.fr/docs', description: 'Guide' });
+  });
+
+  it('ne garde que les adresses http(s) et mailto : un lien javascript: ne passe jamais', () => {
+    expect(safeUrl('https://exemple.fr')).toBe('https://exemple.fr');
+    expect(safeUrl('mailto:api@exemple.fr')).toBe('mailto:api@exemple.fr');
+    for (const bad of ['javascript:alert(1)', ' JavaScript:alert(1)', 'data:text/html,<b>', 'vbscript:x', '//evil.example', 'https://a b', '', 42, null, undefined]) {
+      expect(safeUrl(bad), String(bad)).toBeUndefined();
+    }
+    const s = withInfo({ contact: { name: 'x', url: 'javascript:alert(1)' }, termsOfService: 'javascript:alert(2)' });
+    expect(s.contact).toEqual({ name: 'x' });
+    expect(s.termsOfService).toBeUndefined();
+  });
+
+  it('un spec sans contact donne un contact absent, pas un objet vide', () => {
+    expect(withInfo({}).contact).toBeUndefined();
+    expect(withInfo({ contact: {} }).contact).toBeUndefined();
+    expect(withInfo({ contact: 'texte' }).contact).toBeUndefined();
+  });
+});
+
+/* ------------------------------ en-têtes libres ------------------------------ */
+
+describe('en-têtes libres', () => {
+  const s = parseSpec(J({
+    openapi: '3.1.0', info: { title: 't', version: '1' },
+    security: [{ K: [] }],
+    paths: { '/x': { post: { requestBody: { content: { 'application/json': { schema: { type: 'object' } } } }, responses: {} } } },
+    components: { securitySchemes: { K: { type: 'apiKey', in: 'header', name: 'X-Api-Key' } } }
+  }));
+  const op = s.operations[0];
+  const draft = (header: Record<string, string>) => ({ ...draftFromCase(undefined), header, body: { a: 1 } as never });
+
+  it('envoie des en-têtes que le spec ne déclare pas', () => {
+    const r = buildRequest(op, draft({ 'X-Tenant': 'demo', 'X-Vide': '' }), 'https://h', s, {});
+    expect(r.headers['X-Tenant']).toBe('demo');
+    expect('X-Vide' in r.headers).toBe(false); // un en-tête vide n'est pas envoyé
+  });
+
+  it('respecte un Content-Type saisi à la main, quelle que soit sa casse, sans doublon', () => {
+    const r = buildRequest(op, draft({ 'content-type': 'application/vnd.exemple+json' }), 'https://h', s, {});
+    expect(r.headers['content-type']).toBe('application/vnd.exemple+json');
+    expect(Object.keys(r.headers).filter((k) => k.toLowerCase() === 'content-type')).toHaveLength(1);
+    expect(buildRequest(op, draft({}), 'https://h', s, {}).headers['Content-Type']).toBe('application/json');
+  });
+
+  it('un en-tête saisi à la main l\'emporte sur la clé de l\'écran d\'authentification, sans doublon', () => {
+    const manual = buildRequest(op, draft({ 'x-api-key': 'manuel' }), 'https://h', s, { K: 'ecran' });
+    expect(manual.headers['x-api-key']).toBe('manuel');
+    expect(Object.keys(manual.headers).filter((k) => k.toLowerCase() === 'x-api-key')).toHaveLength(1);
+    expect(buildRequest(op, draft({}), 'https://h', s, { K: 'ecran' }).headers['X-Api-Key']).toBe('ecran');
+  });
+
+  it('apparaissent dans la commande cURL', () => {
+    expect(toCurl(buildRequest(op, draft({ 'X-Tenant': 'demo' }), 'https://h', s, {}))).toContain("-H 'X-Tenant: demo'");
   });
 });

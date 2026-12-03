@@ -1,4 +1,5 @@
 import { generate } from './generate';
+import { t } from './i18n';
 import { resolve, schemaType } from './spec';
 import type { CaseDef, Json, Operation, Rec, Schema } from './types';
 
@@ -46,7 +47,7 @@ export function specCases(op: Operation): CaseDef[] {
   examples.forEach((ex, i) => {
     out.push({
       id: `spec:${i}`,
-      name: examples.length === 1 ? 'Exemple du spec' : ex.summary || ex.name,
+      name: examples.length === 1 ? t('gen.specExample') : ex.summary || ex.name,
       description: examples.length === 1 ? ex.summary : ex.name !== ex.summary ? ex.name : undefined,
       source: 'spec',
       body: clone(ex.value),
@@ -54,7 +55,7 @@ export function specCases(op: Operation): CaseDef[] {
     });
   });
   if (!out.length && withExamples.length) {
-    out.push({ id: 'spec:params', name: 'Exemple du spec', source: 'spec', path: examplePath, query: exampleQuery, headers: exampleHeaders });
+    out.push({ id: 'spec:params', name: t('gen.specExample'), source: 'spec', path: examplePath, query: exampleQuery, headers: exampleHeaders });
   }
   return out;
 }
@@ -74,10 +75,10 @@ export function generatedCases(op: Operation): CaseDef[] {
 
   if (hasContent(min) || hasContent(full)) {
     if (same) {
-      out.push({ id: 'gen:min', name: 'Valeurs d\'exemple', description: 'Généré depuis le schéma.', source: 'generated', ...clone(full) });
+      out.push({ id: 'gen:min', name: t('gen.sampleName'), description: t('gen.sampleDesc'), source: 'generated', ...clone(full) });
     } else {
-      out.push({ id: 'gen:min', name: 'Minimal (champs requis)', description: 'Seulement les champs et paramètres obligatoires, générés depuis le schéma.', source: 'generated', ...clone(min) });
-      out.push({ id: 'gen:full', name: 'Complet (tous les champs)', description: 'Tous les champs et paramètres, générés depuis le schéma.', source: 'generated', ...clone(full) });
+      out.push({ id: 'gen:min', name: t('gen.minName'), description: t('gen.minDesc'), source: 'generated', ...clone(min) });
+      out.push({ id: 'gen:full', name: t('gen.fullName'), description: t('gen.fullDesc'), source: 'generated', ...clone(full) });
     }
   }
 
@@ -90,16 +91,16 @@ export function generatedCases(op: Operation): CaseDef[] {
       if (!(key in base)) continue;
       const b = clone(base);
       delete b[key];
-      invalid.push({ id: `gen:missing:${key}`, name: `${key} manquant`, description: 'Champ requis absent : l\'API devrait refuser la requête.', source: 'generated', body: b, path: full.path, query: full.query, headers: full.headers });
+      invalid.push({ id: `gen:missing:${key}`, name: t('gen.missingName', { key }), description: t('gen.missingDesc'), source: 'generated', body: b, path: full.path, query: full.query, headers: full.headers });
     }
     for (const [key, sub] of Object.entries(schema.properties ?? {})) {
       const s = resolve(sub as Schema);
       const val = base[key];
       if (val === undefined) continue;
       if (s.enum?.length && invalid.length < 4) {
-        invalid.push({ id: `gen:enum:${key}`, name: `${key} hors liste`, description: `Valeur absente de l'énumération (${s.enum.map(String).join(', ')}).`, source: 'generated', body: { ...clone(base), [key]: 'valeur-inconnue' }, path: full.path, query: full.query, headers: full.headers });
+        invalid.push({ id: `gen:enum:${key}`, name: t('gen.enumName', { key }), description: t('gen.enumDesc', { values: s.enum.map(String).join(', ') }), source: 'generated', body: { ...clone(base), [key]: t('gen.badEnum') }, path: full.path, query: full.query, headers: full.headers });
       } else if (['email', 'date', 'uuid', 'uri'].includes(s.format ?? '') && invalid.length < 4) {
-        invalid.push({ id: `gen:format:${key}`, name: `${key} invalide`, description: `Format « ${s.format} » non respecté.`, source: 'generated', body: { ...clone(base), [key]: 'invalide' }, path: full.path, query: full.query, headers: full.headers });
+        invalid.push({ id: `gen:format:${key}`, name: t('gen.formatName', { key }), description: t('gen.formatDesc', { format: s.format ?? '' }), source: 'generated', body: { ...clone(base), [key]: t('gen.badFormat') }, path: full.path, query: full.query, headers: full.headers });
       }
     }
     out.push(...invalid.slice(0, 4));
@@ -141,7 +142,9 @@ function applyBlock(c: CaseDef, info: string, content: string): void {
       try {
         c.body = JSON.parse(content) as Json;
       } catch (e) {
-        c.error = `Bloc « body » : JSON invalide (${(e as Error).message})`;
+        c.errorKey = 'md.jsonInvalid';
+        c.errorParams = { message: (e as Error).message };
+        c.error = t(c.errorKey, c.errorParams);
       }
     } else {
       c.body = content;
@@ -201,7 +204,10 @@ export function parseCasesMarkdown(text: string, file: string): MdEndpoint[] {
     }
     if (cur) desc.push(line);
   }
-  if (fence && cur) cur.error = 'Bloc de code non fermé à la fin du fichier.';
+  if (fence && cur) {
+    cur.errorKey = 'md.unclosed';
+    cur.error = t('md.unclosed');
+  }
   flush();
   return out;
 }

@@ -5,6 +5,10 @@
  * Ces règles sont dans @layer oag : une feuille de thème écrite hors de tout layer
  * les surcharge sans bataille de spécificité. Voir THEMING.md.
  */
+/* Ordre des layers, du moins prioritaire au plus prioritaire : oag-vendor accueille les feuilles de style tierces
+   qu'un thème importe (@import ... layer(oag-vendor)), pour qu'elles ne puissent pas écraser les styles d'oag. */
+@layer oag-vendor, oag;
+
 @layer oag {
   :root {
     --oag-font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
@@ -33,6 +37,8 @@
     --oag-warning-soft: #fbf0dc;
 
     --oag-code-bg: #fbfbf9;
+    /* coloration du JSON */
+    --oag-j-key: #0b5cad; --oag-j-str: #0a6b3d; --oag-j-num: #a8480a; --oag-j-lit: #8a3ab9; --oag-j-punct: #6b6a64;
 
     --oag-method-get: #0b5fa5;    --oag-method-get-bg: #e3f0fb;
     --oag-method-post: #1b6b3a;   --oag-method-post-bg: #e3f4ea;
@@ -65,6 +71,7 @@
     --oag-success: #7fdba5; --oag-success-soft: #1b3326;
     --oag-warning: #f0c070; --oag-warning-soft: #3a2f18;
     --oag-code-bg: #191a1d;
+    --oag-j-key: #8ec5f5; --oag-j-str: #7fdba5; --oag-j-num: #f0b27a; --oag-j-lit: #cfaef0; --oag-j-punct: #a5a29a;
     --oag-method-get: #8ec5f5;    --oag-method-get-bg: #1b2d40;
     --oag-method-post: #7fdba5;   --oag-method-post-bg: #1b3326;
     --oag-method-put: #f0c070;    --oag-method-put-bg: #3a2f18;
@@ -83,6 +90,7 @@
       --oag-success: #7fdba5; --oag-success-soft: #1b3326;
       --oag-warning: #f0c070; --oag-warning-soft: #3a2f18;
       --oag-code-bg: #191a1d;
+      --oag-j-key: #8ec5f5; --oag-j-str: #7fdba5; --oag-j-num: #f0b27a; --oag-j-lit: #cfaef0; --oag-j-punct: #a5a29a;
       --oag-method-get: #8ec5f5;    --oag-method-get-bg: #1b2d40;
       --oag-method-post: #7fdba5;   --oag-method-post-bg: #1b3326;
       --oag-method-put: #f0c070;    --oag-method-put-bg: #3a2f18;
@@ -103,7 +111,10 @@
   a { color: var(--oag-accent); }
   h1, h2, h3, p { margin: 0; }
 
-  .oag-app { min-height: 100vh; display: flex; flex-direction: column; }
+  /* Le corps est une colonne : un thème peut y ajouter un en-tête et un pied de page autour de l'application. */
+  body { min-height: 100vh; display: flex; flex-direction: column; }
+  #root { flex: 1 1 auto; display: flex; flex-direction: column; min-width: 0; }
+  .oag-app { flex: 1 1 auto; display: flex; flex-direction: column; min-width: 0; }
   .oag-grow { flex: 1 1 0; }
   .oag-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
   .oag-inline { display: flex; align-items: center; gap: 8px; }
@@ -114,25 +125,87 @@
   .oag-subtitle { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--oag-text-muted); margin-bottom: 8px; }
   .oag-desc { margin-top: 4px; white-space: pre-wrap; color: var(--oag-text-muted); max-width: 80ch; }
   .oag-ok { color: var(--oag-success); font-weight: 600; font-size: 12.5px; }
-  .oag-empty { padding: 28px 16px; text-align: center; color: var(--oag-text-muted); }
+  .oag-empty { min-height: 96px; display: flex; align-items: center; justify-content: center; padding: 16px; text-align: center; color: var(--oag-text-muted); }
   .oag-pad { padding: 14px 16px; }
 
   /* ---------- mise en page ---------- */
   .oag-landing { max-width: 560px; margin: 12vh auto; padding: 0 20px; display: flex; flex-direction: column; gap: 14px; }
-  .oag-header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; padding: 10px 20px; background: var(--oag-surface); border-bottom: 1px solid var(--oag-border); }
-  .oag-brand { font-weight: 600; font-size: 15px; letter-spacing: -0.01em; }
-  .oag-spec-info { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
-  .oag-base { display: flex; align-items: center; gap: 8px; }
-  .oag-base .oag-input { width: 280px; max-width: 100%; }
+  /* Barre d'outils : le bloc d'information du spec absorbe l'espace et se replie sur lui-même ;
+     l'URL de base se rétrécit ; le bouton d'authentification ne passe jamais seul à la ligne. */
+  .oag-header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 10px 20px; background: var(--oag-surface); border-bottom: 1px solid var(--oag-border); }
+  .oag-brand { flex: 0 0 auto; white-space: nowrap; font-weight: 600; font-size: 15px; letter-spacing: -0.01em; }
+  .oag-spec-info { flex: 1 1 220px; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; }
+  .oag-spec-info strong { overflow-wrap: anywhere; }
+  .oag-tools { flex: 0 1 auto; min-width: 0; max-width: 100%; display: flex; flex-wrap: nowrap; align-items: center; gap: 8px 12px; }
+  .oag-base { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 8px; }
+  .oag-base .oag-input { flex: 1 1 auto; min-width: 0; width: clamp(150px, 20vw, 280px); }
+  .oag-popover-wrap { flex: 0 0 auto; }
+  .oag-switches { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; }
+  .oag-mode { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; min-width: 34px; min-height: 34px; padding: 4px 8px; }
+  .oag-lang { flex: 0 0 auto; }
+  .oag-lang .oag-seg-btn { min-height: 34px; padding: 4px 10px; font-family: inherit; font-size: 12.5px; font-weight: 600; letter-spacing: 0.02em; }
+  .oag-landing .oag-switches { align-self: flex-end; }
+  @media (max-width: 520px) { .oag-base > .oag-muted { display: none; } } /* très étroit : le champ suffit, son étiquette ARIA reste */
+  .oag-header .oag-btn { white-space: nowrap; }
+  html[data-oag-chrome] .oag-brand { display: none; } /* un thème fournit déjà son propre en-tête */
   .oag-layout { flex: 1 1 auto; display: flex; flex-wrap: wrap; align-items: stretch; }
   .oag-sidebar { flex: 0 0 var(--oag-sidebar-width); padding: 16px 12px; background: var(--oag-surface); border-right: 1px solid var(--oag-border); display: flex; flex-direction: column; gap: 10px; }
   .oag-main { flex: 999 1 560px; min-width: 0; padding: 16px 24px 32px; display: flex; flex-direction: column; gap: 18px; }
-  .oag-aside { flex: 1 1 400px; min-width: 0; padding: 16px 24px 32px 0; display: flex; flex-direction: column; gap: 18px; }
-  @media (max-width: 900px) { .oag-aside { padding-left: 24px; } }
+  .oag-req { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+  /* La requête garde une largeur de lecture raisonnable ; la barre collée et le panneau réponse occupent toute la largeur. */
+  .oag-main > .oag-req { width: 100%; max-width: 1120px; }
+
+  /* ---------- panneau réponse ----------
+     Comme dans un client HTTP de bureau : la réponse reste à l'écran pendant qu'on remplit la requête. La page défile (une seule fois) ;
+     le panneau est collé au bas de l'écran, ou à droite quand la place le permet. Il défile lui-même. Sur petit écran il redevient
+     un bloc ordinaire sous la requête. */
+  .oag-dock { position: relative; display: flex; flex-direction: column; min-width: 0; background: var(--oag-surface); border: 1px solid var(--oag-border); border-radius: var(--oag-radius-lg); }
+  .oag-dock-head { flex: none; padding: 8px 16px; }
+  .oag-dock-actions { display: flex; gap: 6px; }
+  .oag-iconbtn { display: inline-flex; align-items: center; justify-content: center; min-width: 32px; min-height: 32px; padding: 4px; }
+  .oag-orient { display: none; }
+  .oag-dock-body { display: flex; flex-direction: column; min-height: 0; overflow: auto; }
+  .oag-dock-body .oag-pre { flex: 1 0 auto; max-height: 420px; border-radius: 0; }
+  .oag-dock-foot { flex: none; }
+  .oag-dock-collapsed .oag-dock-head { border-bottom: 0; }
+  .oag-splitter { display: none; position: absolute; z-index: 2; touch-action: none; }
+  .oag-splitter::after { content: ""; position: absolute; border-radius: 2px; background: var(--oag-border-strong); transition: background 0.1s; }
+  .oag-splitter:hover::after, .oag-splitter:focus-visible::after, html[data-oag-resizing] .oag-splitter::after { background: var(--oag-accent); }
+  .oag-splitter:focus-visible { outline: 2px solid var(--oag-focus); outline-offset: -2px; border-radius: var(--oag-radius-sm); }
+  html[data-oag-resizing] { user-select: none; }
+
+  /* Écran assez grand (et assez haut) : panneau collé au bas de l'écran, sur toute la largeur. */
+  @media (min-width: 900px) and (min-height: 521px) {
+    .oag-main { padding-bottom: 0; }
+    .oag-main > .oag-dock { position: sticky; bottom: 0; z-index: 4; margin: auto -24px 0; height: var(--oag-dock-h); border-width: 1px 0 0; border-radius: 0; }
+    .oag-main > .oag-dock.oag-dock-collapsed { height: auto; }
+    .oag-main > .oag-dock .oag-dock-body .oag-pre { max-height: none; }
+    .oag-splitter { display: block; left: 0; right: 0; top: -6px; height: 12px; cursor: row-resize; }
+    .oag-splitter::after { left: 50%; top: 4px; width: 44px; height: 3px; transform: translateX(-50%); }
+    .oag-main > .oag-req { padding-bottom: 6px; }
+    /* Un champ qui reçoit le focus ne doit passer ni sous la barre collée ni sous le panneau. */
+    .oag-req :is(input, select, textarea, button, summary, a[href]) { scroll-margin-top: calc(var(--oag-bar-h, 65px) + 16px); scroll-margin-bottom: calc(var(--oag-dock-h, 300px) + 16px); }
+  }
+  /* Très large : la réponse peut aussi se placer à droite de la requête (choix de l'utilisateur, mémorisé). */
+  @media (min-width: 1200px) and (min-height: 521px) {
+    .oag-orient { display: inline-flex; }
+    .oag-main.oag-side { display: grid; grid-template-columns: minmax(0, 1fr) min(var(--oag-dock-w, 520px), 58%); gap: 18px 20px; align-content: start; padding-bottom: 24px; }
+    .oag-main.oag-side > .oag-reqline { grid-column: 1 / -1; }
+    .oag-main.oag-side > .oag-req { grid-column: 1; max-width: none; padding-bottom: 0; }
+    .oag-main.oag-side > .oag-dock {
+      grid-column: 2; position: sticky; top: calc(var(--oag-bar-h, 65px) + 12px); bottom: auto; margin: 0; align-self: start;
+      height: calc(100vh - var(--oag-bar-h, 65px) - 28px); border-width: 1px; border-radius: var(--oag-radius-lg);
+    }
+    .oag-main.oag-side > .oag-dock.oag-dock-collapsed { height: auto; }
+    .oag-main.oag-side .oag-req :is(input, select, textarea, button, summary, a[href]) { scroll-margin-bottom: 16px; }
+    .oag-main.oag-side .oag-splitter { top: 0; bottom: 0; left: -6px; right: auto; width: 12px; height: auto; cursor: col-resize; }
+    .oag-main.oag-side .oag-splitter::after { left: 4px; top: 50%; width: 3px; height: 44px; transform: translateY(-50%); }
+  }
 
   /* ---------- cartes ---------- */
   .oag-card { display: flex; flex-direction: column; gap: 12px; padding: 16px; background: var(--oag-surface); border: 1px solid var(--oag-border); border-radius: var(--oag-radius-lg); }
   .oag-card.oag-nopad { padding: 0; gap: 0; overflow: hidden; }
+  .oag-json-tab { display: flex; flex-direction: column; gap: 6px; }
   .oag-card-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 12px 16px; border-bottom: 1px solid var(--oag-border); }
   .oag-card-head.oag-nopad-x { padding: 0 0 12px; }
   .oag-card-foot { padding: 8px 16px; border-top: 1px solid var(--oag-border); }
@@ -172,6 +245,10 @@
   .oag-array-item { width: 100%; display: flex; gap: 8px; align-items: flex-start; padding: 10px; border: 1px solid var(--oag-border); border-radius: var(--oag-radius); }
   .oag-array-body { flex: 1 1 auto; min-width: 0; }
   .oag-param-section + .oag-param-section { margin-top: 18px; }
+  .oag-addheader { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; align-items: flex-start; }
+  .oag-addheader .oag-input:nth-child(1) { flex: 1 1 200px; width: auto; }
+  .oag-addheader .oag-input:nth-child(2) { flex: 2 1 240px; width: auto; }
+  .oag-addheader .oag-btn { flex: 0 0 auto; white-space: nowrap; }
 
   .oag-badge { display: inline-block; padding: 0 6px; border-radius: var(--oag-radius-sm); font-size: 11.5px; font-weight: 600; }
   .oag-badge-required { background: var(--oag-danger-soft); color: var(--oag-danger); }
@@ -189,10 +266,23 @@
   .oag-case-detail { padding: 10px 12px; border-radius: var(--oag-radius); background: var(--oag-bg); font-size: 13px; display: flex; flex-direction: column; gap: 2px; }
 
   /* ---------- ligne de requête ---------- */
-  .oag-reqline { display: flex; flex-wrap: wrap; gap: 10px; align-items: stretch; }
-  .oag-url { flex: 1 1 360px; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 0 14px; min-height: 44px; background: var(--oag-surface); border: 1px solid var(--oag-border-strong); border-radius: var(--oag-radius-lg); }
+  /* Barre de requête collante : l'URL et « Envoyer » restent visibles pendant qu'on défile le formulaire.
+     Fond opaque pour que le contenu ne passe pas derrière ; elle déborde sur les marges de la colonne pour faire une vraie bande. */
+  .oag-reqline { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 10px; align-items: stretch; margin-inline: -24px; padding: 10px 24px; background: var(--oag-bg); border-bottom: 1px solid var(--oag-border); }
+  /* Fenêtre très basse : une barre collante mangerait trop de place. */
+  @media (max-height: 520px) { .oag-reqline { position: static; } }
+  .oag-url { flex: 1 1 240px; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 0 14px; min-height: 44px; background: var(--oag-surface); border: 1px solid var(--oag-border-strong); border-radius: var(--oag-radius-lg); }
   .oag-url-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; }
-  .oag-send { min-height: 44px; padding: 0 22px; font-size: 14px; border-radius: var(--oag-radius-lg); }
+  /* Bouton scindé : action principale + flèche qui ouvre un menu. */
+  .oag-split { position: relative; flex: 0 0 auto; display: flex; }
+  .oag-split .oag-btn { min-height: 44px; font-size: 14px; }
+  .oag-split-main { display: flex; align-items: center; padding: 0 18px; border-radius: var(--oag-radius-lg) 0 0 var(--oag-radius-lg); }
+  .oag-split-caret { display: flex; align-items: center; padding: 0 12px; border-radius: 0 var(--oag-radius-lg) var(--oag-radius-lg) 0; border-left: 1px solid color-mix(in srgb, var(--oag-accent-contrast) 40%, transparent); }
+  .oag-split-caret svg { display: block; }
+  .oag-menu { position: absolute; z-index: 15; top: calc(100% + 6px); right: 0; min-width: min(260px, calc(100vw - 16px)); max-width: calc(100vw - 16px); padding: 6px; display: flex; flex-direction: column; background: var(--oag-surface); border: 1px solid var(--oag-border); border-radius: var(--oag-radius-lg); box-shadow: var(--oag-shadow); }
+  .oag-menu-item { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 12px; border: 0; border-radius: var(--oag-radius); background: none; color: var(--oag-text); text-align: left; font-size: 14px; }
+  .oag-menu-item:hover, .oag-menu-item:focus-visible { background: var(--oag-accent-soft); }
+  .oag-menu-item:focus-visible { outline: 2px solid var(--oag-focus); outline-offset: -2px; }
 
   /* ---------- onglets ---------- */
   .oag-tabs { display: flex; gap: 4px; }
@@ -220,6 +310,32 @@
   .oag-pre { margin: 0; padding: 14px 16px; overflow: auto; max-height: 420px; background: var(--oag-code-bg); font-family: var(--oag-font-mono); font-size: 12.5px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
   .oag-card > .oag-pre { border-radius: var(--oag-radius); border: 1px solid var(--oag-border); }
   .oag-pre-small { max-height: 220px; font-size: 12px; }
+
+  /* ---------- JSON coloré ---------- */
+  .oag-j-key { color: var(--oag-j-key); }
+  .oag-j-str { color: var(--oag-j-str); }
+  .oag-j-num { color: var(--oag-j-num); }
+  .oag-j-lit { color: var(--oag-j-lit); font-weight: 600; }
+  .oag-j-punct { color: var(--oag-j-punct); }
+  /* Éditeur : le champ (texte transparent, curseur visible) est posé sur un calque qui porte les couleurs. Mêmes polices, marges
+     et bordure des deux côtés, sans retour à la ligne automatique : les deux restent alignés ligne à ligne et colonne à colonne. */
+  .oag-code { position: relative; background: var(--oag-code-bg); border-radius: var(--oag-radius); } /* comme le cURL et la réponse */
+  .oag-code-layer {
+    position: absolute; inset: 0; z-index: 1; margin: 0; overflow: hidden; pointer-events: none; background: none;
+    padding: 8px calc(10px + var(--oag-sb-w, 0px)) calc(8px + var(--oag-sb-h, 0px)) 10px; border: 1px solid transparent; border-radius: var(--oag-radius);
+    font-size: 12.5px; line-height: 1.55; white-space: pre; tab-size: 2;
+  }
+  textarea.oag-code-input { position: relative; display: block; caret-color: var(--oag-text); white-space: pre; overflow: auto; tab-size: 2; }
+  textarea.oag-code-input::selection { background: var(--oag-accent-soft); color: transparent; } /* le texte coloré du calque reste lisible par-dessus */
+  /* Ce qui garde le champ aligné sur son calque ne doit pas dépendre d'un thème : le CSS d'un thème (hors couche) passerait devant celui-ci,
+     alors que « !important » d'une couche l'emporte sur lui. Seules la police, les marges et les couleurs du texte sont verrouillées. */
+  textarea.oag-code-input {
+    font-family: var(--oag-font-mono) !important; font-size: 12.5px !important; line-height: 1.55 !important; letter-spacing: normal !important;
+    color: transparent !important; background: var(--oag-code-bg) !important;
+    border-width: 1px !important; padding: 8px 10px !important;
+  }
+  textarea.oag-code-input[aria-invalid="true"] { border-width: 2px !important; padding: 7px 9px !important; }
+  .oag-code-layer { font-family: var(--oag-font-mono) !important; font-size: 12.5px !important; line-height: 1.55 !important; letter-spacing: normal !important; }
   .oag-status { padding: 2px 8px; border-radius: var(--oag-radius-sm); font-family: var(--oag-font-mono); font-size: 12px; font-weight: 600; }
   .oag-status-2xx { background: var(--oag-success-soft); color: var(--oag-success); }
   .oag-status-3xx { background: var(--oag-accent-soft); color: var(--oag-accent); }
@@ -234,6 +350,7 @@
   .oag-overlay { position: fixed; inset: 0; z-index: 20; display: flex; align-items: flex-start; justify-content: center; padding: 6vh 16px; background: rgba(0, 0, 0, 0.45); overflow: auto; }
   .oag-dialog { width: min(640px, 100%); display: flex; flex-direction: column; gap: 8px; padding: 20px; background: var(--oag-surface); border-radius: var(--oag-radius-lg); box-shadow: var(--oag-shadow); }
   .oag-dialog-actions { margin-top: 10px; }
+  .oag-toast { position: fixed; z-index: 30; left: 50%; bottom: 20px; transform: translateX(-50%); max-width: min(560px, calc(100% - 32px)); padding: 10px 16px; border-radius: var(--oag-radius); background: var(--oag-text); color: var(--oag-bg); font-size: 13px; box-shadow: var(--oag-shadow); }
   .oag-popover-wrap { position: relative; }
   .oag-popover { position: absolute; right: 0; top: calc(100% + 6px); z-index: 10; width: 360px; max-width: 90vw; display: flex; flex-direction: column; gap: 12px; padding: 14px; background: var(--oag-surface); border: 1px solid var(--oag-border); border-radius: var(--oag-radius-lg); box-shadow: var(--oag-shadow); }
 }

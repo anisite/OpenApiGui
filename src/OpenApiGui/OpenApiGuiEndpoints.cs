@@ -99,18 +99,36 @@ internal sealed partial class GuiHost
         if (!path.EndsWith('/'))
             return Results.Redirect($"{ctx.Request.PathBase}{path}/{ctx.Request.QueryString}", permanent: false);
 
+        var lang = Languages.Resolve(ctx, _o.Language);
         if (!Resources.Value.TryGetValue("ui/index.html", out var bytes))
-            return Results.Problem("Le bundle de l'interface n'est pas embarqué dans l'assembly OpenApiGui.", statusCode: 500);
+            return Results.Problem(ServerMessages.Get("bundle.missing", lang), statusCode: 500);
 
         // La config est un script externe (et non en ligne) : compatible avec une CSP « script-src 'self' ».
         var html = Encoding.UTF8.GetString(bytes).Replace("</head>", "<script src=\"./_config.js\"></script>\n</head>");
+
+        // Langue de la page : attribut lang du document (lecteurs d'écran, et composants de thème qui y lisent leur langue).
+        html = HtmlLangRegex().Replace(html, $"<html lang=\"{lang}\"", 1);
+        ctx.Response.Headers.Vary = "Accept-Language, Cookie";
+
+        // En-tête, pied de page et scripts fournis par les thèmes (dans l'ordre d'activation).
+        var page = new GuiPageInfo(_o.Title ?? "openApiGui", lang);
+        var header = string.Concat(_o.Themes.Select(t => t.Header?.Invoke(page)));
+        var footer = string.Concat(_o.Themes.Select(t => t.Footer?.Invoke(page)));
+        var scripts = string.Concat(_o.Themes.SelectMany(t => t.Scripts ?? []).Distinct()
+            .Select(s => $"<script src=\"./_theme/{System.Net.WebUtility.HtmlEncode(s)}\"></script>\n"));
+        var bodyClass = string.Join(' ', _o.Themes.Select(t => t.BodyClass).Where(c => !string.IsNullOrWhiteSpace(c)));
+        html = html.Replace("<div id=\"root\"></div>", $"{header}\n<div id=\"root\"></div>\n{footer}")
+                   .Replace("</body>", $"{scripts}</body>");
+        if (bodyClass.Length > 0)
+            html = html.Replace("<body>", $"<body class=\"{System.Net.WebUtility.HtmlEncode(bodyClass)}\">");
         ctx.Response.Headers.CacheControl = "no-cache";
         return Results.Content(html, "text/html; charset=utf-8");
     }
 
     public IResult ConfigAsync(HttpContext ctx)
     {
-        var config = new Dictionary<string, object?> { ["canWrite"] = CanWrite };
+        var config = new Dictionary<string, object?> { ["canWrite"] = CanWrite, ["lang"] = Languages.Resolve(ctx, _o.Language) };
+        if (Languages.Normalize(_o.Language) is not null) config["langLocked"] = true; // langue imposée : pas de sélecteur
 
         var spec = _o.Spec ?? DetectSpec();
         if (spec is not null) config["specUrl"] = Absolutize(ctx, spec);
@@ -133,9 +151,11 @@ internal sealed partial class GuiHost
         if (tokens.Count > 0) config["tokens"] = tokens;
         mode = _o.Mode ?? mode;
         if (mode is not null) config["mode"] = mode.Value.ToString().ToLowerInvariant();
+        if (!_o.ColorModeSwitch) config["modeLocked"] = true; // mode imposé : pas de bouton
 
         if (HasLocalCss) config["theme"] = "./_theme.css";
         else if (_o.ThemeUrl is not null) config["theme"] = _o.ThemeUrl;
+        if (_o.Themes.Any(t => t.Header is not null)) config["chrome"] = true;
         if (_o.Title is not null) config["title"] = _o.Title;
         if (_o.BaseUrl is not null) config["baseUrl"] = _o.BaseUrl;
 
@@ -146,14 +166,31 @@ internal sealed partial class GuiHost
 
     public IResult ThemeAsync(HttpContext ctx)
     {
-        var css = new StringBuilder();
+        var parts = new List<(string Name, string Css)>();
         foreach (var t in _o.Themes)
-            if (t.Css is not null) css.Append("/* ").Append(t.Name).Append(" */\n").Append(t.Css()).Append('\n');
-        if (_o.ThemeFile is not null)
-            css.Append("/* ").Append(Path.GetFileName(_o.ThemeFile)).Append(" */\n").Append(File.ReadAllText(_o.ThemeFile)).Append('\n');
+            if (t.Css is not null) parts.Add((t.Name, t.Css()));
+        if (_o.ThemeFile is not null) parts.Add((Path.GetFileName(_o.ThemeFile), File.ReadAllText(_o.ThemeFile)));
+
+        // Un @import n'est valide qu'en tête de feuille : on remonte ceux de tous les thèmes avant le reste.
+        var imports = new StringBuilder();
+        var body = new StringBuilder();
+        foreach (var (name, css) in parts)
+        {
+            body.Append("/* ").Append(name).Append(" */\n").Append(ImportRegex().Replace(css, m =>
+            {
+                imports.Append(m.Value.Trim()).Append('\n');
+                return "";
+            })).Append('\n');
+        }
         ctx.Response.Headers.CacheControl = "no-cache";
-        return Results.Text(css.ToString(), "text/css; charset=utf-8");
+        return Results.Text(imports.Append(body).ToString(), "text/css; charset=utf-8");
     }
+
+    [GeneratedRegex(@"^[ \t]*@import\s[^;]+;[ \t]*\r?\n?", RegexOptions.Multiline)]
+    private static partial Regex ImportRegex();
+
+    [GeneratedRegex(@"<html lang=""[^""]*""")]
+    private static partial Regex HtmlLangRegex();
 
     /// <summary>Ressource d'un thème (police, image) ; le thème activé en dernier l'emporte, comme pour le CSS.</summary>
     public IResult ThemeAssetAsync(HttpContext ctx, string asset)
@@ -200,15 +237,15 @@ internal sealed partial class GuiHost
 
     public async Task<IResult> SaveCaseAsync(HttpContext ctx)
     {
-        if (!CanWrite) return Error("Écriture des cas désactivée.", 403);
-        if (!await AuthorizeAsync(ctx)) return Error("Non autorisé.", 403);
-        if (!ctx.Request.HasJsonContentType()) return Error("Content-Type application/json attendu.", 415);
+        if (!CanWrite) return Error(ctx, "write.disabled", 403);
+        if (!await AuthorizeAsync(ctx)) return Error(ctx, "unauthorized", 403);
+        if (!ctx.Request.HasJsonContentType()) return Error(ctx, "content.type", 415);
 
         // Même origine seulement : bloque une écriture déclenchée depuis un autre site.
         var origin = ctx.Request.Headers.Origin.ToString();
         if (origin.Length > 0 && (!Uri.TryCreate(origin, UriKind.Absolute, out var u)
             || !string.Equals(u.Authority, ctx.Request.Host.Value, StringComparison.OrdinalIgnoreCase)))
-            return Error("Origine refusée.", 403);
+            return Error(ctx, "origin.refused", 403);
 
         var limit = ctx.Features.Get<IHttpMaxRequestBodySizeFeature>();
         if (limit is { IsReadOnly: false }) limit.MaxRequestBodySize = MaxBody;
@@ -220,13 +257,13 @@ internal sealed partial class GuiHost
         }
         catch (JsonException)
         {
-            return Error("JSON invalide.", 400);
+            return Error(ctx, "json.invalid", 400);
         }
         catch (BadHttpRequestException)
         {
-            return Error("Corps trop volumineux.", 413);
+            return Error(ctx, "body.tooLarge", 413);
         }
-        if (req is null) return Error("Corps vide.", 400);
+        if (req is null) return Error(ctx, "body.empty", 400);
 
         try
         {
@@ -235,7 +272,7 @@ internal sealed partial class GuiHost
         }
         catch (CaseException e)
         {
-            return Error(e.Message, e.Status);
+            return Error(ctx, e.Code, e.Status, e.Args);
         }
     }
 
@@ -249,7 +286,9 @@ internal sealed partial class GuiHost
         return _o.AuthorizeWrite is null || await _o.AuthorizeWrite(ctx);
     }
 
-    private static IResult Error(string message, int status) => Results.Json(new { error = message }, Json, statusCode: status);
+    /// <summary>Erreur JSON { code, error } : le texte est dans la langue de la requête, le code reste stable pour les clients.</summary>
+    private IResult Error(HttpContext ctx, string code, int status, params object[] args) =>
+        Results.Json(new { code, error = ServerMessages.Get(code, Languages.Resolve(ctx, _o.Language), args) }, Json, statusCode: status);
 
     /* ------------------------------ détection du spec ------------------------------ */
 

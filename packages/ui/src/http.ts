@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import type { ApiSpec, CaseDef, Json, Operation, Rec } from './types';
 
 /** Valeurs en cours d'édition pour une opération. */
@@ -25,6 +26,25 @@ export function draftFromCase(c: CaseDef | undefined): Draft {
 
 export type Credentials = Record<string, string>;
 
+/* Les noms d'en-têtes sont insensibles à la casse : « x-tenant » et « X-Tenant » désignent le même en-tête. */
+const findHeader = (h: Record<string, string>, name: string) => Object.keys(h).find((k) => k.toLowerCase() === name.toLowerCase());
+
+/** Fixe un en-tête sauf si un du même nom est déjà présent. */
+function setHeaderIfAbsent(h: Record<string, string>, name: string, value: string): void {
+  if (findHeader(h, name) === undefined) h[name] = value;
+}
+
+/**
+ * Pose un en-tête d'authentification. Un en-tête saisi à la main (`manual`) l'emporte toujours ; entre schémas
+ * d'authentification, le dernier posé gagne.
+ */
+function setAuthHeader(h: Record<string, string>, manual: Set<string>, name: string, value: string): void {
+  if (manual.has(name.toLowerCase())) return;
+  const existing = findHeader(h, name);
+  if (existing !== undefined) delete h[existing];
+  h[name] = value;
+}
+
 export interface BuiltRequest {
   method: string;
   url: string;
@@ -34,19 +54,19 @@ export interface BuiltRequest {
     | { kind: 'form' | 'multipart'; fields: [string, string][] };
 }
 
-function authFor(op: Operation, spec: ApiSpec, creds: Credentials, headers: Record<string, string>, query: [string, string][]): void {
+function authFor(op: Operation, spec: ApiSpec, creds: Credentials, headers: Record<string, string>, query: [string, string][], manual: Set<string>): void {
   for (const id of op.security) {
     const value = creds[id];
     const scheme = spec.securitySchemes.find((s) => s.id === id);
     if (!value || !scheme) continue;
     if (scheme.type === 'apiKey' && scheme.name) {
       if (scheme.in === 'query') query.push([scheme.name, value]);
-      else if (scheme.in === 'header') headers[scheme.name] = value;
+      else if (scheme.in === 'header') setAuthHeader(headers, manual, scheme.name, value);
       // cookie : un navigateur ne permet pas de fixer l'en-tête Cookie.
     } else if (scheme.type === 'http' && scheme.scheme?.toLowerCase() === 'basic') {
-      headers['Authorization'] = 'Basic ' + btoa(unescape(encodeURIComponent(value)));
+      setAuthHeader(headers, manual, 'Authorization', 'Basic ' + btoa(unescape(encodeURIComponent(value))));
     } else if (scheme.type === 'http' || scheme.type === 'oauth2' || scheme.type === 'openIdConnect') {
-      headers['Authorization'] = `Bearer ${value}`;
+      setAuthHeader(headers, manual, 'Authorization', `Bearer ${value}`);
     }
   }
 }
@@ -63,11 +83,10 @@ export function buildRequest(op: Operation, draft: Draft, baseUrl: string, spec:
 
   const headers: Record<string, string> = {};
   for (const [k, v] of Object.entries(draft.header)) if (v !== '') headers[k] = v;
-  if (!Object.keys(headers).some((h) => h.toLowerCase() === 'accept')) {
-    headers['Accept'] = 'application/json, text/plain;q=0.9, */*;q=0.8';
-  }
+  const manual = new Set(Object.keys(headers).map((k) => k.toLowerCase())); // saisis par l'utilisateur ou par un cas
+  if (!manual.has('accept')) headers['Accept'] = 'application/json, text/plain;q=0.9, */*;q=0.8';
 
-  authFor(op, spec, creds, headers, query);
+  authFor(op, spec, creds, headers, query, manual);
 
   const rawQuery = op.parameters
     .filter((p) => p.in === 'querystring' && draft.query[p.name])
@@ -81,7 +100,7 @@ export function buildRequest(op: Operation, draft: Draft, baseUrl: string, spec:
     const kind = op.body.kind;
     if (kind === 'json') {
       const ct = op.body.mediaType.includes('*') ? 'application/json' : op.body.mediaType;
-      headers['Content-Type'] = ct;
+      setHeaderIfAbsent(headers, 'Content-Type', ct);
       req.body = { kind: 'text', text: typeof draft.body === 'string' ? draft.body : JSON.stringify(draft.body) };
     } else if (kind === 'form' || kind === 'multipart') {
       const fields: [string, string][] = [];
@@ -91,10 +110,10 @@ export function buildRequest(op: Operation, draft: Draft, baseUrl: string, spec:
           fields.push([k, typeof v === 'string' ? v : JSON.stringify(v)]);
         }
       }
-      if (kind === 'form') headers['Content-Type'] = 'application/x-www-form-urlencoded';
+      if (kind === 'form') setHeaderIfAbsent(headers, 'Content-Type', 'application/x-www-form-urlencoded');
       req.body = { kind, fields };
     } else {
-      headers['Content-Type'] = op.body.mediaType;
+      setHeaderIfAbsent(headers, 'Content-Type', op.body.mediaType);
       req.body = { kind: 'text', text: typeof draft.body === 'string' ? draft.body : JSON.stringify(draft.body) };
     }
   }
@@ -126,7 +145,9 @@ export async function send(req: BuiltRequest): Promise<ResponseData> {
       const fd = new FormData();
       for (const [k, v] of req.body.fields) fd.append(k, v);
       init.body = fd;
-      delete (init.headers as Record<string, string>)['Content-Type']; // le navigateur ajoute la frontière
+      // Le navigateur ajoute lui-même la frontière : tout Content-Type (quelle que soit sa casse) est retiré.
+      const sent = init.headers as Record<string, string>;
+      for (const k of Object.keys(sent)) if (k.toLowerCase() === 'content-type') delete sent[k];
     }
   }
   try {
@@ -151,7 +172,7 @@ export async function send(req: BuiltRequest): Promise<ResponseData> {
   } catch (e) {
     return {
       status: 0, statusText: '', ms: Math.round(performance.now() - started), size: 0, contentType: '', headers: [],
-      error: `${(e as Error).message}. Causes fréquentes : API injoignable, certificat invalide, ou appel d'une autre origine sans en-têtes CORS.`
+      error: t('error.network', { message: (e as Error).message })
     };
   }
 }
@@ -170,8 +191,18 @@ export function toCurl(req: BuiltRequest): string {
   return parts.join(' ');
 }
 
+/** Taille lisible, avec les unités de la langue courante (o, Ko, Mo / B, KB, MB). */
 export function formatSize(n: number): string {
-  if (n < 1024) return `${n} o`;
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} Ko`;
-  return `${(n / 1024 / 1024).toFixed(1)} Mo`;
+  if (n < 1024) return `${n} ${t('unit.b')}`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} ${t('unit.kb')}`;
+  return `${(n / 1024 / 1024).toFixed(1)} ${t('unit.mb')}`;
+}
+
+/** Classe CSS de la pastille d'un statut HTTP (0 : la requête n'a pas abouti). */
+export function statusClass(status: number): string {
+  if (status >= 500) return 'oag-status-5xx';
+  if (status >= 400) return 'oag-status-4xx';
+  if (status >= 300) return 'oag-status-3xx';
+  if (status >= 200) return 'oag-status-2xx';
+  return 'oag-status-err';
 }

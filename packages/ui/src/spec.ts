@@ -1,7 +1,8 @@
 import yaml from 'js-yaml';
+import { t } from './i18n';
 import type {
   ApiSpec, Body, BodyKind, Json, NamedExample, Operation, Parameter, ParamIn,
-  ResponseInfo, Schema, SecurityScheme, TagInfo
+  ResponseInfo, Schema, SecurityScheme, SpecInfo, TagInfo
 } from './types';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -162,6 +163,34 @@ function buildResponses(r: any): ResponseInfo[] {
   return Object.entries<any>(r).map(([status, v]) => ({ status, description: deref(v)?.description }));
 }
 
+/**
+ * Une adresse venant d'un spec n'est gardée que si elle est http(s) ou mailto. Un spec peut venir d'ailleurs : une adresse
+ * « javascript: » placée dans un lien exécuterait du code dans cette page.
+ */
+export function safeUrl(u: unknown): string | undefined {
+  if (typeof u !== 'string') return undefined;
+  const t = u.trim();
+  return /^(https?:\/\/|mailto:)\S+$/i.test(t) ? t : undefined;
+}
+
+/** Garde seulement les champs texte connus d'un objet du spec (et filtre ses adresses). */
+function pickInfo<K extends string>(o: any, texts: string[], urls: string[]): { [P in K]?: string } | undefined {
+  if (!o || typeof o !== 'object') return undefined;
+  const out: Record<string, string> = {};
+  for (const k of texts) if (typeof o[k] === 'string' && o[k]) out[k] = o[k];
+  for (const k of urls) { const v = safeUrl(o[k]); if (v) out[k] = v; }
+  return Object.keys(out).length ? (out as { [P in K]?: string }) : undefined;
+}
+
+/** Les informations du spec que l'interface expose aux thèmes et aux scripts de la page. */
+export function specInfo(s: ApiSpec): SpecInfo {
+  return {
+    title: s.title, version: s.version, openapi: s.openapi, description: s.description,
+    contact: s.contact, license: s.license, termsOfService: s.termsOfService, externalDocs: s.externalDocs,
+    servers: s.servers
+  };
+}
+
 /** Parse un texte JSON ou YAML en document OpenAPI et le normalise. */
 export function parseSpec(text: string, sourceUrl?: string): ApiSpec {
   let doc: any;
@@ -171,13 +200,13 @@ export function parseSpec(text: string, sourceUrl?: string): ApiSpec {
     try {
       doc = yaml.load(text);
     } catch (e) {
-      throw new Error('Le fichier n\'est ni du JSON ni du YAML valide : ' + (e as Error).message);
+      throw new Error(t('spec.notJsonYaml', { message: (e as Error).message }));
     }
   }
-  if (!doc || typeof doc !== 'object') throw new Error('Document vide ou invalide.');
-  if (doc.swagger) throw new Error('Swagger 2.0 n\'est pas pris en charge. Utilise OpenAPI 3.0, 3.1 ou 3.2.');
+  if (!doc || typeof doc !== 'object') throw new Error(t('spec.empty'));
+  if (doc.swagger) throw new Error(t('spec.swagger2'));
   if (typeof doc.openapi !== 'string' || !/^3\./.test(doc.openapi)) {
-    throw new Error('Champ "openapi" absent ou version non prise en charge (3.x attendu).');
+    throw new Error(t('spec.noOpenapi'));
   }
   DOC = doc;
 
@@ -240,6 +269,10 @@ export function parseSpec(text: string, sourceUrl?: string): ApiSpec {
     version: doc.info?.version ?? '',
     openapi: doc.openapi,
     description: doc.info?.description,
+    contact: pickInfo(doc.info?.contact, ['name', 'email'], ['url']),
+    license: pickInfo(doc.info?.license, ['name', 'identifier'], ['url']),
+    termsOfService: safeUrl(doc.info?.termsOfService),
+    externalDocs: pickInfo(doc.externalDocs, ['description'], ['url']),
     servers,
     tags,
     operations,
@@ -249,7 +282,7 @@ export function parseSpec(text: string, sourceUrl?: string): ApiSpec {
 
 export async function loadSpec(url: string): Promise<ApiSpec> {
   const res = await fetch(url, { headers: { Accept: 'application/json, application/yaml, text/yaml, */*' } });
-  if (!res.ok) throw new Error(`Impossible de charger le spec (${res.status} ${res.statusText}).`);
+  if (!res.ok) throw new Error(t('spec.loadFailed', { status: res.status, statusText: res.statusText }));
   return parseSpec(await res.text(), new URL(url, location.href).href);
 }
 

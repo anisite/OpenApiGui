@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue';
 import { caseToMarkdown } from '../cases';
 import type { Draft } from '../http';
+import { t } from '../i18n';
 import type { Operation, Rec } from '../types';
 
 export interface SaveRequest {
@@ -33,7 +34,7 @@ const clean = (r: Rec): Rec => Object.fromEntries(Object.entries(r).filter(([, v
 
 const markdown = computed(() =>
   caseToMarkdown({
-    name: name.value.trim() || 'Nom du cas',
+    name: name.value.trim() || t('save.name'),
     description: description.value.trim() || undefined,
     body: props.draft.body,
     path: clean(props.draft.path), query: clean(props.draft.query), headers: clean(props.draft.header)
@@ -45,9 +46,9 @@ const canSubmit = computed(() => !busy.value && !!name.value.trim() && (target.v
 async function copy() {
   try {
     await navigator.clipboard.writeText(markdown.value);
-    message.value = 'Bloc markdown copié.';
+    message.value = t('save.copiedMd');
   } catch {
-    message.value = 'Copie impossible ici : sélectionne le bloc ci-dessous et copie-le à la main.';
+    message.value = t('save.copyFail');
   }
 }
 
@@ -62,29 +63,29 @@ async function submit() {
 <template>
   <div class="oag-overlay" role="presentation" @mousedown.self="emit('cancel')" @keydown.esc="emit('cancel')">
     <div class="oag-dialog" role="dialog" aria-modal="true" aria-labelledby="oag-save-title">
-      <h2 id="oag-save-title" class="oag-title">Enregistrer comme cas</h2>
+      <h2 id="oag-save-title" class="oag-title">{{ t('save.title') }}</h2>
       <div class="oag-muted">{{ op.method }} {{ op.path }}</div>
 
-      <label class="oag-label">Nom du cas
+      <label class="oag-label">{{ t('save.name') }}
         <input v-model="name" class="oag-input" autofocus>
       </label>
-      <label class="oag-label">Description (optionnelle)
+      <label class="oag-label">{{ t('save.description') }}
         <input v-model="description" class="oag-input">
       </label>
 
       <fieldset class="oag-fieldset">
-        <legend class="oag-label">Où l'enregistrer</legend>
+        <legend class="oag-label">{{ t('save.where') }}</legend>
         <label class="oag-radio">
           <input v-model="target" type="radio" name="oag-target" value="local">
-          Brouillon dans ce navigateur
+          {{ t('save.local') }}
         </label>
         <label class="oag-radio">
           <input v-model="target" type="radio" name="oag-target" value="server" :disabled="!canWrite">
-          Fichier markdown sur le serveur
+          {{ t('save.server') }}
           <span v-if="casesLabel" class="oag-mono oag-muted">({{ casesLabel }})</span>
         </label>
-        <div v-if="!canWrite" class="oag-hint">L'écriture sur le serveur n'est pas activée (mode lecture seule).</div>
-        <label v-if="target === 'server'" class="oag-label">Fichier
+        <div v-if="!canWrite" class="oag-hint">{{ t('save.readOnly') }}</div>
+        <label v-if="target === 'server'" class="oag-label">{{ t('save.file') }}
           <span class="oag-inline">
             <input v-model="file" class="oag-input" :aria-invalid="!validFile">
             <span class="oag-mono">.md</span>
@@ -92,16 +93,16 @@ async function submit() {
         </label>
       </fieldset>
 
-      <div class="oag-label">Bloc markdown généré</div>
+      <div class="oag-label">{{ t('save.generated') }}</div>
       <pre class="oag-pre oag-pre-small">{{ markdown }}</pre>
 
       <div v-if="message" class="oag-notice" role="status">{{ message }}</div>
 
       <div class="oag-row oag-dialog-actions">
-        <button type="button" class="oag-btn" @click="copy">Copier le markdown</button>
+        <button type="button" class="oag-btn" @click="copy">{{ t('save.copyMd') }}</button>
         <span class="oag-grow" />
-        <button type="button" class="oag-btn" @click="emit('cancel')">Annuler</button>
-        <button type="button" class="oag-btn oag-btn-primary" :disabled="!canSubmit" @click="submit">Enregistrer</button>
+        <button type="button" class="oag-btn" @click="emit('cancel')">{{ t('save.cancel') }}</button>
+        <button type="button" class="oag-btn oag-btn-primary" :disabled="!canSubmit" @click="submit">{{ t('save.submit') }}</button>
       </div>
     </div>
   </div>
