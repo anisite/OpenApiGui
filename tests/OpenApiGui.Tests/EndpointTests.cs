@@ -519,6 +519,26 @@ public sealed partial class EndpointTests : IAsyncLifetime
         Assert.Contains("existe déjà", (await dup.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString());
     }
 
+    [Fact]
+    public async Task Url_credentials_are_accepted_by_default_only_in_development()
+    {
+        var dev = await StartAsync();
+        Assert.True((await ConfigOf(dev)).GetProperty("urlAuth").GetBoolean());
+
+        var prod = await StartAsync(env: "Production");
+        Assert.False((await ConfigOf(prod)).TryGetProperty("urlAuth", out _));
+    }
+
+    [Fact]
+    public async Task Url_credentials_can_be_forced_either_way()
+    {
+        var on = await StartAsync(o => o.AllowUrlCredentials = true, env: "Production");
+        Assert.True((await ConfigOf(on)).GetProperty("urlAuth").GetBoolean());
+
+        var off = await StartAsync(o => o.AllowUrlCredentials = false);
+        Assert.False((await ConfigOf(off)).TryGetProperty("urlAuth", out _));
+    }
+
     [GeneratedRegex(@"src=""\./(assets/[^""]+\.js)""")]
     private static partial Regex AssetRegex();
 }

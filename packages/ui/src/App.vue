@@ -9,7 +9,7 @@ import { paramIssues } from './params';
 import type { Bucket } from './params';
 import { t } from './i18n';
 import { initLayout, layout } from './layout';
-import { buildHash, decodeShare, encodeShare, parseHash, shareContent, shareUrl } from './share';
+import { buildHash, decodeShare, encodeShare, parseHash, parseHashAuth, shareContent, shareUrl, stripHashAuth } from './share';
 import { loadSpec, specInfo } from './spec';
 import { load, save } from './storage';
 import type { ApiSpec, CaseDef, Operation, Rec } from './types';
@@ -50,6 +50,31 @@ const authOpen = ref(false);
 
 const baseUrl = ref('');
 const creds = reactive<Credentials>({});
+
+/* ---------------- identifiants reçus par l'adresse (lien de développement) ---------------- */
+// Lus une seule fois puis retirés de l'adresse, qu'ils soient acceptés ou non : ils ne restent ni affichés ni dans un lien copié ensuite.
+let linkAuth: Record<string, string> | undefined;
+function takeLinkAuth() {
+  const found = parseHashAuth(location.hash);
+  if (!Object.keys(found).length) return;
+  const u = new URL(location.href);
+  u.hash = stripHashAuth(location.hash);
+  history.replaceState(null, '', u);
+  if (cfg.urlAuth) linkAuth = found;
+}
+takeLinkAuth();
+
+/** Met en place les identifiants reçus qui correspondent à un schéma du spec ; les autres sont ignorés. */
+function applyLinkAuth(s: ApiSpec) {
+  if (!linkAuth) return;
+  let n = 0;
+  for (const sc of s.securitySchemes) {
+    const v = linkAuth[sc.id];
+    if (v) { creds[sc.id] = v; n++; }
+  }
+  linkAuth = undefined;
+  if (n) say(t('auth.fromLink', { n }));
+}
 
 const mdEndpoints = shallowRef<MdEndpoint[]>([]);
 const mdError = ref('');
@@ -111,6 +136,7 @@ async function loadAll() {
     baseUrl.value = load<string>(`base:${key}`, '') || cfg.baseUrl || s.servers[0] || (sameOrigin ? location.origin : '');
     for (const k of Object.keys(creds)) delete creds[k];
     Object.assign(creds, load<Credentials>(`creds:${key}`, {}, true));
+    applyLinkAuth(s);
     localCases.value = load<Record<string, CaseDef[]>>(`cases:${key}`, {});
     await loadMarkdown();
     // L'adresse désigne l'endpoint (et au besoin un cas partagé) ; sinon l'endpoint courant, sinon le premier.
@@ -195,6 +221,8 @@ function applyShare(op: Operation, raw: string) {
 
 /** Navigation dans l'historique, ou adresse collée dans la page déjà ouverte. */
 function onNavigate() {
+  takeLinkAuth(); // lien collé dans la page déjà ouverte
+  if (spec.value) applyLinkAuth(spec.value);
   if (!spec.value) return;
   const target = parseHash(location.hash);
   if (!target) return;
@@ -284,6 +312,20 @@ function onSendShortcut(e: KeyboardEvent) {
 }
 onMounted(() => window.addEventListener('keydown', onSendShortcut));
 onBeforeUnmount(() => window.removeEventListener('keydown', onSendShortcut));
+
+// Le popup d'authentification se ferme au clic ailleurs ou sur Échap.
+const authWrap = ref<HTMLElement | null>(null);
+function onAuthOutside(e: PointerEvent) {
+  if (authWrap.value && !e.composedPath().includes(authWrap.value)) authOpen.value = false;
+}
+function onAuthKey(e: KeyboardEvent) {
+  if (e.key === 'Escape') authOpen.value = false;
+}
+watch(authOpen, (v) => {
+  if (v) { document.addEventListener('pointerdown', onAuthOutside); document.addEventListener('keydown', onAuthKey); }
+  else { document.removeEventListener('pointerdown', onAuthOutside); document.removeEventListener('keydown', onAuthKey); }
+});
+onBeforeUnmount(() => { document.removeEventListener('pointerdown', onAuthOutside); document.removeEventListener('keydown', onAuthKey); });
 
 async function copyCurl() {
   try {
@@ -410,7 +452,7 @@ async function saveCase(r: SaveRequest): Promise<string | void> {
           <input v-model="baseUrl" class="oag-input oag-mono" list="oag-servers" :placeholder="t('toolbar.baseUrlPlaceholder')" :aria-label="t('toolbar.baseUrl')">
           <datalist id="oag-servers"><option v-for="s in spec.servers" :key="s" :value="s" /></datalist>
         </label>
-        <div v-if="spec.securitySchemes.length" class="oag-popover-wrap">
+        <div v-if="spec.securitySchemes.length" ref="authWrap" class="oag-popover-wrap">
           <button type="button" class="oag-btn" :aria-expanded="authOpen" @click="authOpen = !authOpen">
             {{ t('toolbar.auth', { set: Object.values(creds).filter(Boolean).length, total: spec.securitySchemes.length }) }}
           </button>

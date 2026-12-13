@@ -30,6 +30,7 @@ export const en: Record<MessageKey, string> = {
   'toolbar.auth': 'Authentication ({set}/{total})',
   'auth.title': 'Authentication',
   'auth.valueFor': 'Value for {id}',
+  'auth.fromLink': 'Authentication received from the link ({n}).',
   'auth.note': 'Kept for the duration of this tab only (sessionStorage).',
   'lang.label': 'Language',
   'mode.switch': 'Color mode: {mode} (click to change)',

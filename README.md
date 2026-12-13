@@ -60,6 +60,7 @@ The UI is served from the same origin as the API: no CORS to worry about.
 | `Spec` | Spec address. Absent: detection among the routes (Microsoft.AspNetCore.OpenApi, Swashbuckle, NSwag), then usual paths. |
 | `CasesPath` | Folder of markdown cases. |
 | `AllowWrite` | Allows "Save as case" into `CasesPath`. **Default: only in Development.** |
+| `AllowUrlCredentials` | Accepts credentials carried by an `OpenApiGuiLink.Create(...)` address (open the UI already signed in). **Default: only in Development.** |
 | `WritePolicy`, `AuthorizeWrite` | Access control for writing, on top of `AllowWrite`. |
 | `Title`, `BaseUrl` | Header title; suggested base URL (otherwise the spec's `servers`). |
 | `Language` | `"fr"` or `"en"`: **forces** the language (see [Language and color mode](#language-and-color-mode)). Absent: the user chooses. |
@@ -228,6 +229,7 @@ L'interface est servie par la même origine que l'API : pas de souci de CORS.
 | `Spec` | Adresse du spec. Absent : détection dans les routes (Microsoft.AspNetCore.OpenApi, Swashbuckle, NSwag), puis chemins usuels. |
 | `CasesPath` | Dossier des cas markdown. |
 | `AllowWrite` | Autorise « Enregistrer comme cas » dans `CasesPath`. **Défaut : seulement en Development.** |
+| `AllowUrlCredentials` | Accepte les identifiants portés par une adresse d'`OpenApiGuiLink.Create(...)` (ouvrir l'interface déjà connectée). **Défaut : seulement en Development.** |
 | `WritePolicy`, `AuthorizeWrite` | Contrôle d'accès de l'écriture, en plus de `AllowWrite`. |
 | `Title`, `BaseUrl` | Titre de l'en-tête ; URL de base proposée (sinon `servers` du spec). |
 | `Language` | `"fr"` ou `"en"` : **impose** la langue (voir [Langue et mode de couleur](#langue-et-mode-de-couleur)). Absent : l'utilisateur choisit. |

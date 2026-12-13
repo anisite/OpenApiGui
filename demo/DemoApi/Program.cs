@@ -129,4 +129,9 @@ app.MapOpenApiGui("/docs", o =>
     o.CasesPath = casesPath;
 });
 
+// Développement seulement : /dev/docs redirige vers l'interface déjà authentifiée (clé de démonstration dans le fragment du lien).
+if (app.Environment.IsDevelopment())
+    app.MapGet("/dev/docs", (HttpContext ctx) => Results.Redirect(
+        OpenApiGuiLink.Create(ctx.Request, new Dictionary<string, string> { ["ApiKey"] = "demo" })));
+
 app.Run();

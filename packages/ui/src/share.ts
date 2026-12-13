@@ -134,6 +134,44 @@ export function parseHash(hash: string): HashTarget | null {
   return { opId: `${m[1]!.toUpperCase()} ${m[2]}`, share: share ?? undefined };
 }
 
+/* ------------------- identifiants portés par l'adresse (développement) -------------------
+ *
+ *   https://hôte/docs/#?auth.<schéma>=<valeur>
+ *   https://hôte/docs/#GET /customers?auth.<schéma>=<valeur>&auth.<autre>=<valeur>
+ *
+ * Lien généré par l'application hôte pour ouvrir l'interface déjà authentifiée (voir OpenApiGuiLink côté serveur).
+ * Dans le fragment pour la même raison que le partage ; l'interface les lit une fois, puis les retire de l'adresse.
+ */
+
+const AUTH_PREFIX = 'auth.';
+/** Longueur maximale d'une valeur lue : un lien venu d'ailleurs n'est pas de confiance. */
+export const AUTH_MAX = 8_192;
+
+function hashParams(hash: string): { head: string; params: URLSearchParams } {
+  const h = hash.replace(/^#/, '');
+  const q = h.indexOf('?');
+  return { head: q < 0 ? h : h.slice(0, q), params: new URLSearchParams(q < 0 ? '' : h.slice(q + 1)) };
+}
+
+/** Identifiants du fragment, par identifiant de schéma. Les valeurs vides, trop longues ou contenant un saut de ligne sont écartées. */
+export function parseHashAuth(hash: string): Record<string, string> {
+  const out: Record<string, string> = Object.create(null) as Record<string, string>;
+  for (const [k, v] of hashParams(hash).params) {
+    if (!k.startsWith(AUTH_PREFIX) || k.length === AUTH_PREFIX.length) continue;
+    if (v === '' || v.length > AUTH_MAX || /[\r\n]/.test(v)) continue;
+    out[k.slice(AUTH_PREFIX.length)] = v;
+  }
+  return out;
+}
+
+/** Le fragment sans ses identifiants (le reste, endpoint et lien de partage, est conservé tel quel). */
+export function stripHashAuth(hash: string): string {
+  const { head, params } = hashParams(hash);
+  for (const k of [...params.keys()]) if (k.startsWith(AUTH_PREFIX)) params.delete(k);
+  const rest = params.toString();
+  return head || rest ? `#${head}${rest ? `?${rest}` : ''}` : '';
+}
+
 /** Adresse complète à envoyer : la page courante (spec, thème) moins les préférences personnelles (langue, mode), plus le cas. */
 export function shareUrl(href: string, opId: string, share: string): string {
   const u = new URL(href);

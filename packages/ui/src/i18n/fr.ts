@@ -31,6 +31,7 @@ export const fr = {
   'toolbar.auth': 'Authentification ({set}/{total})',
   'auth.title': 'Authentification',
   'auth.valueFor': 'Valeur pour {id}',
+  'auth.fromLink': 'Authentification reçue par le lien ({n}).',
   'auth.note': 'Gardé pour la durée de l\'onglet seulement (sessionStorage).',
   'lang.label': 'Langue',
   'mode.switch': 'Mode de couleur : {mode} (cliquer pour changer)',

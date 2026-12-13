@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Draft } from './http';
-import { buildHash, credentialNames, decodeShare, encodeShare, isSensitive, parseHash, shareContent, shareUrl } from './share';
+import { AUTH_MAX, buildHash, credentialNames, decodeShare, encodeShare, isSensitive, parseHash, parseHashAuth, shareContent, shareUrl, stripHashAuth } from './share';
 import type { ApiSpec } from './types';
 
 const spec = { securitySchemes: [{ id: 'k', type: 'apiKey', in: 'header', name: 'X-Company-Key' }, { id: 'q', type: 'apiKey', in: 'query', name: 'sig' }, { id: 'b', type: 'http', scheme: 'bearer' }] } as unknown as ApiSpec;
@@ -90,5 +90,35 @@ describe('lien de partage', () => {
     expect(u.searchParams.has('lang')).toBe(false);
     expect(u.searchParams.has('mode')).toBe(false);
     expect(parseHash(u.hash)).toEqual({ opId: 'POST /customers', share: 'abc' });
+  });
+});
+
+describe("identifiants dans l'adresse (lien de développement)", () => {
+  it('relit les identifiants, avec ou sans endpoint', () => {
+    expect(parseHashAuth('#?auth.Bearer=abc')).toEqual({ Bearer: 'abc' });
+    expect(parseHashAuth('#GET%20/customers?auth.k=a%2Bb%26c&auth.q=2')).toEqual({ k: 'a+b&c', q: '2' });
+  });
+  it('un jeton contenant = ou . reste entier', () => {
+    expect(parseHashAuth('#?auth.b=eyJ.abc.def%3D%3D')).toEqual({ b: 'eyJ.abc.def==' });
+  });
+  it('écarte le vide, le trop long, le saut de ligne et le nom vide', () => {
+    expect(parseHashAuth('#?auth.a=&auth.=x&auth.c=l1%0Al2&other=1')).toEqual({});
+    expect(parseHashAuth('#?auth.big=' + 'x'.repeat(AUTH_MAX + 1))).toEqual({});
+    expect(parseHashAuth('')).toEqual({});
+  });
+  it('un nom hérité de Object ne touche pas au prototype', () => {
+    const r = parseHashAuth('#?auth.__proto__=x&auth.constructor=y');
+    expect(Object.getPrototypeOf(r)).toBeNull();
+    expect(({} as Record<string, unknown>).x).toBeUndefined();
+  });
+  it("les retire de l'adresse sans toucher à l'endpoint ni au lien de partage", () => {
+    expect(stripHashAuth('#?auth.Bearer=abc')).toBe('');
+    expect(stripHashAuth('#GET%20/customers?auth.k=1')).toBe('#GET%20/customers');
+    expect(stripHashAuth('#POST%20/x?share=abc_-1&auth.k=1&auth.q=2')).toBe('#POST%20/x?share=abc_-1');
+    expect(stripHashAuth('#GET%20/x')).toBe('#GET%20/x');
+    expect(parseHash(stripHashAuth('#POST%20/x?auth.k=1&share=abc_-1'))).toEqual({ opId: 'POST /x', share: 'abc_-1' });
+  });
+  it("l'endpoint reste lisible quand l'adresse porte aussi des identifiants", () => {
+    expect(parseHash('#GET%20/customers?auth.k=1')).toEqual({ opId: 'GET /customers', share: undefined });
   });
 });

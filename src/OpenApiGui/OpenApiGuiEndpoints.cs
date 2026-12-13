@@ -74,6 +74,8 @@ internal sealed partial class GuiHost
 
     private bool CanWrite => _o.CasesPath is not null && (_o.AllowWrite ?? _env?.IsDevelopment() ?? false);
 
+    private bool CanUrlAuth => _o.AllowUrlCredentials ?? _env?.IsDevelopment() ?? false;
+
     /* ------------------------------- ressources ------------------------------- */
 
     private static IReadOnlyDictionary<string, byte[]> LoadResources()
@@ -129,6 +131,7 @@ internal sealed partial class GuiHost
     {
         var config = new Dictionary<string, object?> { ["canWrite"] = CanWrite, ["lang"] = Languages.Resolve(ctx, _o.Language) };
         if (Languages.Normalize(_o.Language) is not null) config["langLocked"] = true; // langue imposée : pas de sélecteur
+        if (CanUrlAuth) config["urlAuth"] = true;
 
         var spec = _o.Spec ?? DetectSpec();
         if (spec is not null) config["specUrl"] = Absolutize(ctx, spec);

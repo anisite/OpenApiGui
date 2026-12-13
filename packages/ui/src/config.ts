@@ -27,6 +27,8 @@ export interface GuiConfig {
   lang?: string;
   /** La langue est imposée par le serveur (OpenApiGuiOptions.Language) : l'interface ignore l'adresse et le choix mémorisé, et n'affiche pas le sélecteur. */
   langLocked?: boolean;
+  /** Le serveur accepte les identifiants portés par l'adresse (`#?auth.<schéma>=…`, OpenApiGuiOptions.AllowUrlCredentials). Sinon ils sont retirés sans être lus. */
+  urlAuth?: boolean;
   /** Le mode de couleur est imposé par le serveur (OpenApiGuiOptions.ColorModeSwitch = false) : l'interface ignore l'adresse et le choix mémorisé, et n'affiche pas le bouton. */
   modeLocked?: boolean;
 }

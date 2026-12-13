@@ -24,6 +24,12 @@ public sealed class OpenApiGuiOptions
     public Func<HttpContext, ValueTask<bool>>? AuthorizeWrite { get; set; }
 
     /// <summary>
+    /// Accepte les identifiants portés par l'adresse (<see cref="OpenApiGuiLink"/>) : l'interface s'ouvre déjà authentifiée.
+    /// Par défaut : seulement en environnement Development. Sinon, les identifiants du lien sont retirés de l'adresse sans être lus.
+    /// </summary>
+    public bool? AllowUrlCredentials { get; set; }
+
+    /// <summary>
     /// Langue de l'interface : « fr » ou « en ». Absent : elle est choisie pour chaque requête, dans cet ordre, d'après l'adresse
     /// (<c>?lang=</c>), le cookie du choix de l'utilisateur, l'en-tête Accept-Language du navigateur, puis le français.
     /// Une valeur ici <b>impose</b> la langue : le sélecteur de langue disparaît et les messages d'erreur du serveur la suivent.

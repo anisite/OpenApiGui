@@ -79,6 +79,7 @@ Everything is optional.
 | `Spec` | `string?` | Spec address (JSON or YAML). Starts with `/`: host-relative. Absent: detection. |
 | `CasesPath` | `string?` | Folder of markdown cases (local or network share). Absent: no case folder (spec and generated cases remain). |
 | `AllowWrite` | `bool?` | Allows saving into `CasesPath`. **Default: true only in Development.** |
+| `AllowUrlCredentials` | `bool?` | Accepts credentials carried by an `OpenApiGuiLink` address. **Default: true only in Development.** |
 | `WritePolicy` | `string?` | Authorization policy required to write. |
 | `AuthorizeWrite` | `Func<HttpContext, ValueTask<bool>>?` | Free-form access control for writing. |
 | `Title` | `string?` | Header title. |
@@ -175,6 +176,18 @@ account needs write permission; in a container, the share must be mounted.
   and any header or parameter that looks like a credential (`Authorization`, `Cookie`, API keys named in the spec, `*token*`, `*secret*`…).
   When opened, the form is filled in but **nothing is sent**: the recipient checks it, then sends to **their own** base URL.
 - Credentials typed by the user stay in their browser (session storage) except for the call they trigger.
+- **Pre-authenticated link (development)**: to open the UI already signed in, generate the link from your own code with `OpenApiGuiLink`:
+
+  ```csharp
+  // e.g. in a Development-only endpoint of your app: mint a test token, then redirect to it.
+  app.MapGet("/dev/docs", (HttpContext ctx) => Results.Redirect(
+      OpenApiGuiLink.Create(ctx.Request, new Dictionary<string, string> { ["Bearer"] = MintTestToken() }, "/docs", "GET /customers")));
+  ```
+
+  The keys are the ids of the spec's `securitySchemes`; the last argument (an endpoint) is optional. The values go in the **fragment**
+  (`/docs/#GET /customers?auth.Bearer=…`, never sent to the server nor in a `Referer`); the UI reads them once, keeps them for the tab only
+  and **removes them from the address**. **Accepted only in Development** (`o.AllowUrlCredentials`, default `true` there, otherwise the values
+  are dropped unread). Test tokens with a short lifetime only: whoever holds the link acts as you.
 
 ## Themes
 
@@ -312,6 +325,7 @@ Tout est facultatif.
 | `Spec` | `string?` | Adresse du spec (JSON ou YAML). Commence par `/` : relatif à l'hôte. Absent : détection. |
 | `CasesPath` | `string?` | Dossier des cas markdown (local ou partage réseau). Absent : pas de dossier de cas (les cas du spec et générés restent). |
 | `AllowWrite` | `bool?` | Autorise l'enregistrement dans `CasesPath`. **Défaut : vrai seulement en Development.** |
+| `AllowUrlCredentials` | `bool?` | Accepte les identifiants portés par une adresse d'`OpenApiGuiLink`. **Défaut : vrai seulement en Development.** |
 | `WritePolicy` | `string?` | Politique d'autorisation exigée pour écrire. |
 | `AuthorizeWrite` | `Func<HttpContext, ValueTask<bool>>?` | Contrôle d'accès libre pour écrire. |
 | `Title` | `string?` | Titre de l'en-tête. |
@@ -408,6 +422,18 @@ l'application doit avoir le droit d'écrire ; en conteneur, le partage doit êtr
   et tout en-tête ou paramètre qui ressemble à un identifiant (`Authorization`, `Cookie`, clés d'API du spec, `*token*`, `*secret*`…).
   À l'ouverture, le formulaire est rempli mais **rien n'est envoyé** : le destinataire vérifie puis envoie vers **sa** URL de base.
 - Les identifiants saisis par l'utilisateur restent dans son navigateur (stockage de session) sauf pour l'appel qu'il déclenche.
+- **Lien préauthentifié (développement)** : pour ouvrir l'interface déjà connectée, fabriquer le lien depuis son propre code avec `OpenApiGuiLink` :
+
+  ```csharp
+  // ex. un endpoint réservé à Development : produire un jeton de test, puis rediriger vers le lien.
+  app.MapGet("/dev/docs", (HttpContext ctx) => Results.Redirect(
+      OpenApiGuiLink.Create(ctx.Request, new Dictionary<string, string> { ["Bearer"] = MintTestToken() }, "/docs", "GET /customers")));
+  ```
+
+  Les clés sont les identifiants des `securitySchemes` du spec ; le dernier argument (un endpoint) est facultatif. Les valeurs vont dans le **fragment**
+  (`/docs/#GET /customers?auth.Bearer=…`, jamais envoyé au serveur ni dans un `Referer`) ; l'interface les lit une fois, les garde pour l'onglet
+  seulement et les **retire de l'adresse**. **Accepté seulement en Development** (`o.AllowUrlCredentials`, `true` par défaut là, sinon les valeurs
+  sont écartées sans être lues). Des jetons de test à courte durée seulement : qui détient le lien agit en votre nom.
 
 ## Thèmes
 
